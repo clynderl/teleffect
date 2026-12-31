@@ -26,10 +26,12 @@ export interface TasksApi {
 }
 export const Tasks = Context.Service<TasksApi>("teleffect/Tasks")
 export const BotApi = Context.Service<Api>("teleffect/BotApi")
-export type Native = Pick<typeof import("sdk"), "api" | "EndpointError"> & { tasks: TasksApi }
+import { Sdk, type Native } from "./sdk.js"
+export type { Native } from "./sdk.js"
 export const live = (sdk: Native, info: InvocationInfo) =>
   Layer.mergeAll(
     Layer.succeed(Invocation, info),
+    Layer.succeed(Sdk, sdk),
     Layer.succeed(BotApi, sdk.api),
     Layer.succeed(Tasks, sdk.tasks),
   )
@@ -78,6 +80,6 @@ export const enqueue = <I, O>(spec: Contract<I, O>, input: NoInfer<I>, timing?: 
     })
   })
 
-export type Services = InvocationInfo | Api | TasksApi | Scope.Scope
+export type Services = InvocationInfo | Api | TasksApi | Native | Scope.Scope
 export const refuse = (code: string, description: string) =>
   Effect.fail({ _tag: "PublicError", code, description } as const)

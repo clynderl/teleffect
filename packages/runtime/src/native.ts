@@ -13,11 +13,7 @@ import {
   type TaskContext,
 } from "./index.js"
 
-const sdk: Native = {
-  api: host.api,
-  EndpointError: host.EndpointError,
-  tasks: (host as typeof host & Pick<Native, "tasks">).tasks,
-}
+const sdk = host as Native
 function run<A, E>(info: InvocationInfo, program: Effect.Effect<A, E, Services>) {
   return Effect.runPromise(
     program.pipe(
