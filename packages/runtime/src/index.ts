@@ -1,3 +1,4 @@
+import { Sdk, type Native } from "./sdk.js"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -26,7 +27,6 @@ export interface TasksApi {
 }
 export const Tasks = Context.Service<TasksApi>("teleffect/Tasks")
 export const BotApi = Context.Service<Api>("teleffect/BotApi")
-import { Sdk, type Native } from "./sdk.js"
 export type { Native } from "./sdk.js"
 export const live = (sdk: Native, info: InvocationInfo) =>
   Layer.mergeAll(

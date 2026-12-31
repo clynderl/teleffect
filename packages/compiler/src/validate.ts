@@ -15,7 +15,7 @@ export function inspect(code: string, file: string, modules?: Set<string>) {
   }
   function check(spec: unknown) {
     if (!modules || typeof spec !== "string") return
-    if (/^sdk(?:\/(?:db|api|fetch))?$/.test(spec)) return
+    if (/^sdk(?:\/(?:db|api|fetch|tasks))?$/.test(spec)) return
     if (!/^\.{1,2}\/.*\.js$/.test(spec) || !modules.has(posix.join(posix.dirname(file), spec)))
       fail("invalid import " + spec)
   }

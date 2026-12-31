@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { deployment } from "./deployment.js"
 import { spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { mkdtemp, rm, cp } from "node:fs/promises"
@@ -9,9 +10,9 @@ import { compile, emit } from "@teleffect/compiler"
 async function main() {
   const [command, root = "examples/playground", name, input = "{}", context = "{}"] =
     process.argv.slice(2)
-  if (!["check", "build", "run", "migrate-preview"].includes(command ?? ""))
+  if (!["check", "build", "run", "plan", "deploy", "migrate-preview"].includes(command ?? ""))
     throw Error(
-      "Usage: teleffect check|build|run|migrate-preview [root] [module] [input] [context]",
+      "Usage: teleffect check|build|run|plan|deploy|migrate-preview [root] [module] [input] [context]",
     )
   const artifact = await compile(root)
   if (command === "check") {
@@ -30,6 +31,33 @@ async function main() {
     process.env.TELEFFECT_TEST_APP !== token.split(":")[0]
   )
     throw Error("Set TGCLOUD_TOKEN and matching TELEFFECT_TEST_APP for an isolated bot")
+  if (command === "plan" || command === "deploy") {
+    const args = process.argv.slice(4)
+    if (
+      !name ||
+      (command === "plan"
+        ? args.length !== 1
+        : !/^[a-f0-9]{64}$/.test(input) ||
+          args.length > 3 ||
+          (args.length === 3 && context !== "--allow-removals"))
+    )
+      throw Error("Usage: plan <root> <stage> or deploy <root> <stage> <review> [--allow-removals]")
+    console.log(
+      JSON.stringify(
+        await deployment(
+          root,
+          artifact,
+          token,
+          name,
+          command === "deploy" ? input : undefined,
+          context === "--allow-removals",
+        ),
+        null,
+        2,
+      ),
+    )
+    return
+  }
   if (command === "run" && (!name || !artifact.entries.includes(name)))
     throw Error("Expected runnable module")
   const dir = await mkdtemp(path.join(tmpdir(), "teleffect-"))

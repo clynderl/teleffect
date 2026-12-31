@@ -8,11 +8,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "effect": "4.2.3",
-    "@teleffect/runtime": "workspace:*",
-    "@teleffect/rpc": "workspace:*",
-    "@teleffect/compiler": "workspace:*",
+    "@grammyjs/tgcloud": "0.4.0",
     "@teleffect/cli": "workspace:*",
-    "@grammyjs/tgcloud": "0.4.0"
+    "@teleffect/compiler": "workspace:*",
+    "@teleffect/rpc": "workspace:*",
+    "@teleffect/runtime": "workspace:*",
+    "effect": "4.2.3"
   }
 }

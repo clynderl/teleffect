@@ -1,0 +1,26 @@
+{
+  "name": "@teleffect/alchemy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --emitDeclarationOnly"
+  },
+  "dependencies": {
+    "@teleffect/compiler": "workspace:*",
+    "@teleffect/deploy": "workspace:*"
+  },
+  "devDependencies": {
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.3"
+  },
+  "peerDependencies": {
+    "alchemy": "2.0.0-beta.88",
+    "effect": "~4.2.0"
+  }
+}

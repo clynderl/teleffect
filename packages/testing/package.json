@@ -3,13 +3,13 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
-  },
   "exports": {
     ".": "./dist/index.js",
     "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --emitDeclarationOnly"
   },
   "dependencies": {}
 }

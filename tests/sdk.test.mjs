@@ -80,3 +80,27 @@ test("first route wins, middleware scopes execution and can short circuit", asyn
   assert.ok(callback("yes")({ data: "yes" }))
   assert.ok(inline("find")({ query: "find cat" }))
 })
+
+test("measurements preserve failures and contain no payload", async () => {
+  const { measure } = await import("../packages/runtime/dist/telemetry.js")
+  const events = []
+  const timed = measure("query", (event) => events.push(event))
+  assert.equal(await Effect.runPromise(timed(Effect.succeed("secret"))), "secret")
+  assert.equal(await Effect.runPromise(Effect.flip(timed(Effect.fail("private")))), "private")
+  assert.deepEqual(
+    events.map((e) => e.outcome),
+    ["success", "failure"],
+  )
+  assert.ok(events.every((e) => e.durationMs >= 0))
+  assert.doesNotMatch(JSON.stringify(events), /secret|private/)
+  assert.equal(
+    await Effect.runPromise(
+      Effect.succeed(1).pipe(
+        measure("test", () => {
+          throw Error("offline")
+        }),
+      ),
+    ),
+    1,
+  )
+})

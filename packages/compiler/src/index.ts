@@ -4,6 +4,7 @@ import path from "node:path"
 import { build, transform, type BuildOptions } from "esbuild"
 import { CronExpressionParser } from "cron-parser"
 import { updates } from "./updates.js"
+import { collect, type StaticConfig } from "./static.js"
 import { inspect } from "./validate.js"
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex")
@@ -14,6 +15,7 @@ export interface Schedule {
   input?: Record<string, unknown>
 }
 export interface Config {
+  static?: StaticConfig | false
   schedules?: Record<string, Schedule>
 }
 const record = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v)
@@ -25,7 +27,7 @@ async function configFor(root: string, entries: string[]): Promise<Config> {
   const config: Config = JSON.parse(text)
   if (
     !record(config) ||
-    Object.keys(config).some((key) => key !== "schedules") ||
+    Object.keys(config).some((key) => key !== "schedules" && key !== "static") ||
     (config.schedules !== undefined && !record(config.schedules))
   )
     throw Error("Invalid teleffect.json")
@@ -33,6 +35,7 @@ async function configFor(root: string, entries: string[]): Promise<Config> {
     if (
       !/^[\w-]+$/.test(name) ||
       !record(s) ||
+      typeof s.task !== "string" ||
       !entries.includes("tasks/" + s.task) ||
       typeof s.cron !== "string" ||
       s.cron.trim().split(/\s+/).length !== 5 ||
@@ -126,7 +129,7 @@ export async function compile(directory: string) {
   const effects = new Set<string>()
   for (const file of inputs) {
     if (file.endsWith("/effect/dist/Effect.js")) effects.add(file)
-    if (file.includes("/node_modules/")) continue
+    if (file.includes("/node_modules/") || file.endsWith(".json")) continue
     const code = await readFile(file, "utf8")
     inspect(
       (await transform(code, { loader: file.endsWith(".ts") ? "ts" : "js", target: "es2025" }))
@@ -139,21 +142,34 @@ export async function compile(directory: string) {
   const modules = new Set(files)
   for (const file of files) inspect(sources[file]!, file, modules)
   const hashes = Object.fromEntries(files.map((f) => [f, sha(sources[f]!)]))
-  const hash = sha(JSON.stringify({ hashes, config }))
-  return { hash, hashes, entries, config, sources }
+  const site =
+    config.static === false || config.static === undefined
+      ? undefined
+      : await collect(root, config.static)
+  const hash = sha(JSON.stringify({ hashes, config, staticManifest: site?.manifest }))
+  return { hash, hashes, entries, config, sources, site }
 }
 
 export type Artifact = Awaited<ReturnType<typeof compile>>
 
 export async function emit(root: string, artifact: Artifact) {
-  const { hash, sources, ...manifest } = artifact
+  const { hash, sources, site, ...manifest } = artifact
   const base = path.resolve(root, ".teleffect"),
     out = path.join(base, hash)
   await mkdir(base, { recursive: true })
   const stage = await mkdtemp(path.join(base, "stage-"))
-  const files = new Map(Object.entries(sources).map(([file, code]) => ["tgcloud/" + file, code]))
-  files.set("tgcloud.jsonc", JSON.stringify(artifact.config, null, 2))
-  files.set("manifest.json", JSON.stringify({ hash, ...manifest }, null, 2))
+  const files = new Map<string, string | Buffer>(
+    Object.entries(sources).map(([file, code]) => ["tgcloud/" + file, code]),
+  )
+  if (site) for (const [name, bytes] of site.files) files.set("web/" + name, bytes)
+  const config = site
+    ? { ...artifact.config, static: { source: "web", ...site.config } }
+    : artifact.config
+  files.set("tgcloud.jsonc", JSON.stringify(config, null, 2))
+  files.set(
+    "manifest.json",
+    JSON.stringify({ hash, ...manifest, staticManifest: site?.manifest }, null, 2),
+  )
   try {
     for (const [name, body] of files) {
       const target = path.join(stage, name)
@@ -168,7 +184,11 @@ export async function emit(root: string, artifact: Artifact) {
       for (const f of await readdir(out, { withFileTypes: true, recursive: true })) {
         const name = path.relative(out, path.join(f.parentPath, f.name))
         if (f.isDirectory()) continue
-        if (!f.isFile() || files.get(name) !== (await readFile(path.join(out, name), "utf8")))
+        if (
+          !f.isFile() ||
+          !files.has(name) ||
+          !Buffer.from(files.get(name)!).equals(await readFile(path.join(out, name)))
+        )
           throw Error("Modified artifact: " + name)
         files.delete(name)
       }

@@ -51,3 +51,15 @@ pnpm playground migrate-preview
 Run uploads all local modules for one invocation. It can cause real side effects. The sample calls above are read-only. Supplied context is synthetic and proves nothing about user authentication. Real Mini App calls use Telegram-verified init data. Check ownership and permissions separately. Preview only uses migrate --local --dry-run. Code deployment and database changes are separate operations.
 
 See [research and compatibility](docs/research.md).
+
+## Workspace
+
+Use `pnpm format` for Oxfmt, `pnpm lint` for Oxlint and `pnpm typecheck` for TypeScript declarations. `pnpm verify` checks formatting and lint, builds all packages in dependency order with strict type checking, and runs the offline tests. The frozen research fixtures are excluded from formatting and lint.
+
+- [Runtime](packages/runtime/src) provides invocation services, typed SDK operations, routing and instrumentation.
+- [RPC](packages/rpc/src/index.ts) and [Vue](docs/vue.md) connect schema contracts to the Mini App transport.
+- [Compiler](packages/compiler/src) and [CLI](packages/cli/src) generate native modules and isolate cloud commands.
+- [Deployment and Alchemy](docs/deployment.md) cover plan review, static hosting, stage ownership and database safety.
+- [Testing](packages/testing/src) provides the VM and an in-memory store. The [workflow prototype](docs/workflow.md) demonstrates recovery after lost work.
+
+With the isolated credentials configured above, `pnpm test:cloud` checks the playground on Telegram without publishing it. It calls getMe and reads a diagnostic key in each store. Run `pnpm playground plan examples/playground dev` for a read-only deployment preview. Review [milestones and limitations](docs/status.md) before using this experimental toolkit.

@@ -4,9 +4,9 @@ Teleffect targets Telegram Serverless. Start with [README.md](README.md) and [co
 
 ## Workflow
 
-- Use Node 24.12+ and the pinned pnpm version. Install with `pnpm install --frozen-lockfile`. Run `pnpm verify` for strict TypeScript, Turbo builds and offline Node tests. Run `pnpm playground check` for the example compiler check.
+- Use Node 24.12+ and the pinned pnpm version. Install with `pnpm install --frozen-lockfile`. Run `pnpm verify` for Oxfmt, Oxlint, strict TypeScript, pnpm workspace builds and offline Node tests. Run `pnpm playground check` for the example compiler check.
 - Write tests in tests/*.test.mjs. Use `node --experimental-vm-modules --test tests/mvp.test.mjs` after building for a focused sandbox run. Exercise validation failures and cleanup as well as successful calls.
-- Work in TypeScript source. Build outputs, staged Telegram artifacts and local CLI state are ignored. Format edited files with pnpm exec prettier --write.
+- Work in TypeScript source. Build outputs, staged Telegram artifacts and local CLI state are ignored. Format edited files with `pnpm exec oxfmt --write` and check them with `pnpm lint`.
 - When collaborating in parallel, agree on file ownership. Delegated contributors leave changes unstaged and report their checks. The primary agent reviews, commits and pushes.
 
 ## Boundaries

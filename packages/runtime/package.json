@@ -3,18 +3,18 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
-  },
   "exports": {
     ".": "./dist/index.js",
     "./*": "./dist/*.js"
   },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --emitDeclarationOnly"
+  },
   "dependencies": {
-    "effect": "4.2.3",
-    "@teleffect/rpc": "workspace:*",
     "@grammyjs/tgcloud": "0.4.0",
-    "@grammyjs/types": "5.2.0"
+    "@grammyjs/types": "5.2.0",
+    "@teleffect/rpc": "workspace:*",
+    "effect": "4.2.3"
   }
 }
