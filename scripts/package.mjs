@@ -122,6 +122,8 @@ try {
   const nuxt = join(stage, "nuxt")
   await mkdir(join(nuxt, "dist"), { recursive: true })
   const module = JSON.parse(await readFile("packages/nuxt/package.json", "utf8"))
+  if (module.version !== root.version)
+    throw Error("The Nuxt module must target the current core version")
   for (const file of ["dist/index.js", "dist/index.d.ts", "README.md"])
     await copyFile(join("packages/nuxt", file), join(nuxt, file))
   await copyFile("LICENSE", join(nuxt, "LICENSE"))
@@ -138,7 +140,8 @@ try {
     exports: module.exports,
     types: module.types,
     dependencies: module.dependencies,
-    peerDependencies: module.peerDependencies,
+    // Only the distribution has a public teleffect package. Avoid a registry dependency on our own unpublished version.
+    peerDependencies: { ...module.peerDependencies, teleffect: "^" + root.version },
   })
 } finally {
   await rm(stage, { recursive: true, force: true })

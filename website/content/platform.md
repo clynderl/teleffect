@@ -65,7 +65,7 @@ A verified module deployment confirms the code on the bot. Check the delivery ro
 
 With the official Telegram CLI installed and pointed at the intended bot, `tgcloud webhook` and `tgcloud tasks` inspect delivery state. If a webhook is out of sync, confirm which service should receive updates before authorizing `tgcloud webhook sync`. Adding `--drop-pending` discards queued updates.
 
-**Preview** — The local `teleffect-0.2.0-dev.0.tgz` build adds `teleffect status` for read-only webhook, queue and schedule checks. Use the same target selection as [deployment](/docs/deployment). With npm release `0.1.0`, run the two official CLI commands directly.
+Run `teleffect status` for read-only webhook, queue and schedule checks. Use the same target selection as [deployment](/docs/deployment).
 
 ## Choose a test
 

@@ -7,3 +7,9 @@
 5. Before routing real traffic, validate Mini App auth and access controls, staged DB expansion, queue compatibility, alerting, failure handling and backups on the actual target setup. Preserve ownership and pending records. Test recovery from timeout and a rollback using previously reviewed code.
 
 The build never publishes an npm package, creates a GitHub release or deploys a bot. The static Nuxt site is generated for /teleffect/ with `pnpm site:build`. The [website notes](../website/README.md) explain its independent publication path.
+
+## Verify a public release
+
+Publish the reviewed archives with the core package first. Keep the original archives and their checksums for GitHub Releases. After the public registry advertises both versions, run `pnpm test:published`. This checks the latest tags, peer range, registry integrity and downloaded bytes against the local archives, then runs the installation guide using public npm packages. Allow for propagation if a successful publication is still pending in the registry. Avoid resubmitting an accepted publication.
+
+Check that the Git tag resolves to the source commit and download both assets and their checksums from the release. After deploying the documentation, run `LIVE_PAGES=1 pnpm site:test` to verify the release links and installation commands against GitHub Pages.

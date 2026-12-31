@@ -21,11 +21,11 @@ A bot can acknowledge a command now, schedule a reminder for later and show a pr
 
 **Start here** · [Build a reminder bot](#build-a-reminder-bot) · [Test it locally](#test-it-locally) · [Add a Mini App](#add-a-mini-app) · [Deploy](#deploy-to-a-test-bot) · [Runtime limits](#runtime-limits) · [Contribute](#develop-teleffect)
 
-## Releases and development builds
+## Teleffect 0.2.0
 
-[GitHub Release v0.1.0](https://github.com/clynderl/teleffect/releases/tag/v0.1.0) contains the exact npm archive and its SHA-256 checksum. The tutorial below works on this release.
+[GitHub Release v0.2.0](https://github.com/clynderl/teleffect/releases/tag/v0.2.0) contains the [core package](https://www.npmjs.com/package/teleffect), the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and SHA-256 checksums. Both packages use the MIT license.
 
-The main branch builds `teleffect-0.2.0-dev.0.tgz` with [Rolldown](https://clynderl.github.io/teleffect/docs/compiler/), React 19 hooks, typed KV pagination, static hosting rules and `teleffect status` for read-only webhook and task diagnostics. It also builds `teleffect-nuxt-0.1.0-dev.0.tgz` for Nuxt 4. These are local previews. Run `pnpm pack:release` from a prepared checkout and install the resulting archive from `dist/`.
+Version 0.2.0 compiles server modules with [Rolldown](https://clynderl.github.io/teleffect/docs/compiler/). It adds React 19 hooks, a Nuxt 4 module, typed KV pagination, Mini App hosting rules and read-only delivery diagnostics.
 
 | Mini App                                                                 | Integration                                                                                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,12 +42,12 @@ mkdir reminder-bot
 cd reminder-bot
 npm init -y
 npm pkg set type=module
-npm install teleffect@0.1.0 effect@4.2.3
+npm install teleffect@0.2.0 effect@4.2.3
 npm install -D typescript@7.1.2
 mkdir -p src/handlers src/tasks
 ```
 
-With pnpm 12, use `pnpm add --allow-build=esbuild teleffect@0.1.0 effect@4.2.3`, then `pnpm add -D typescript@7.1.2`. The [installation guide](https://clynderl.github.io/teleffect/docs/installation/) also covers building a local archive from source.
+With pnpm 12, use `pnpm add teleffect@0.2.0 effect@4.2.3`, then `pnpm add -D typescript@7.1.2`. The [installation guide](https://clynderl.github.io/teleffect/docs/installation/) also covers building a local archive from source.
 
 ### Configure the server project
 
@@ -252,6 +252,7 @@ Run commands with `npx teleffect` or `pnpm exec teleffect`. The optional project
 | `check [root]`                          | Compile and validate in memory.                                                                  |
 | `build [root]`                          | Write the verified build to disk.                                                                |
 | `run [root] <module> [input] [context]` | Execute a module on a test bot with real backing services. This can send messages or write data. |
+| `status [--production]`                 | Check webhook delivery, queue counts and schedule state without changing the bot.                |
 | `plan [root] <stage>`                   | Read remote state and produce a review digest.                                                   |
 | `deploy [root] <stage> <review>`        | Publish the reviewed changes after rechecking the revision.                                      |
 | `recover [root] <stage>`                | Reconcile an interrupted deployment without replaying the write.                                 |
@@ -266,6 +267,8 @@ Run commands with `npx teleffect` or `pnpm exec teleffect`. The optional project
 | `teleffect/sdk`, `teleffect/sdk-types`           | Typed KV, cache, database and HTTP operations, plus server declarations. |
 | `teleffect/rpc`                                  | Contracts, payload validation and Mini App clients.                      |
 | `teleffect/vue`                                  | Vue 3.5 query and mutation composables. Install Vue separately.          |
+| `teleffect/react`                                | React 19 provider and hooks for queries and mutations.                   |
+| `teleffect-nuxt`                                 | Separate Nuxt 4 module for the Vue composables.                          |
 | `teleffect/compiler`, `teleffect/deploy`         | Node build and deployment tools.                                         |
 | `teleffect/testing`, `teleffect/testing/storage` | Node VM harness and in-memory store with atomic operations and TTL.      |
 | `teleffect/workflow`, `teleffect/alchemy`        | Experimental durable workflows and Alchemy 2.0.0-beta.88 integration.    |

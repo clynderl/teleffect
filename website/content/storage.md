@@ -81,7 +81,7 @@ Continue only when the returned `ok` is true. On a mismatch, `value` gives the o
 
 ## Page through KV
 
-**Preview** — The local `teleffect-0.2.0-dev.0.tgz` build adds typed `list` and `entries` on KV stores. The example reads one page of decoded values. A stored key such as `orders:open:7` appears as `open:7` in the result.
+Use `list` for keys or `entries` for keys with decoded values. The example reads one page of decoded values. A stored key such as `orders:open:7` appears as `open:7` in the result.
 
 ```ts
 import * as Schema from "effect/Schema"
@@ -95,19 +95,10 @@ export const openOrders = (cursor: string | null = null) =>
 
 To continue, pass the returned cursor back with the same prefix. A short page can still have a next page. Stop only at `cursor === null`. Limit each invocation’s work and save progress for the next run.
 
-On npm version `0.1.0`, use the native methods via `request`. Include the namespace yourself and decode each value before using it.
-
-```ts
-import { request } from "teleffect/sdk"
-
-export const rawPage = (cursor: string | null = null) =>
-  request("kv.entries", (sdk) => sdk.kv.entries({ prefix: "orders:open:", limit: 25, cursor }))
-```
-
 Telegram supports [listing](https://core.telegram.org/bots/serverless/#listing-keys) only for persistent KV. A page holds up to 1,000 keys with `list` or 100 key-value pairs with `entries`.
 
 ## Handle service failures
 
 Consistent reads and listings are rate-limited. On `RATE_LIMITED`, respect the service’s suggested delay and resume in a later invocation. On `LIMIT_EXCEEDED`, check key length, encoded size, TTL, batch size and capacity before retrying. A full KV store still permits deletes and overwrites of existing keys. See [Telegram’s storage errors](https://core.telegram.org/bots/serverless/#errors).
 
-The npm `0.1.0` adapter preserves the original rejection in `SdkError.cause`. The preview also exposes `type`, `parameters` and `retryAfter` when supplied by the service. Handle Schema decoding failures separately, especially when older records can coexist with newer application code.
+The SDK adapter preserves the original rejection in `SdkError.cause` and exposes `type`, `parameters` and `retryAfter` when supplied by the service. Handle Schema decoding failures separately, especially when older records can coexist with newer application code.

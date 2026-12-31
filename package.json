@@ -1,6 +1,6 @@
 {
   "name": "teleffect-workspace",
-  "version": "0.2.0-dev.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -21,6 +21,7 @@
     "site:test": "pnpm --filter @teleffect/website test:e2e",
     "pack:release": "pnpm build && node scripts/package.mjs",
     "test:package": "pnpm pack:release && node scripts/consumer.mjs && node scripts/quickstart.mjs",
+    "test:published": "node scripts/registry.mjs && LIVE_NPM=1 node scripts/quickstart.mjs",
     "test:nuxt": "TELEFFECT_NUXT_E2E=1 node --test tests/nuxt.test.mjs",
     "test:next": "node scripts/next.mjs",
     "verify:release": "pnpm verify && pnpm typecheck && pnpm test:package && pnpm site:check && pnpm site:build && pnpm site:test && pnpm test:nuxt && pnpm test:next"

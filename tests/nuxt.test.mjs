@@ -23,30 +23,35 @@ async function fixture(t) {
   const modules = join(root, "node_modules")
   await mkdir(join(modules, "@nuxt"), { recursive: true })
   // Exercise the package entry and its public subpath imports with real pnpm peers.
-  for (const name of ["nuxt", "vue", "teleffect", "@nuxt/kit", "effect"]) {
+  for (const name of ["nuxt", "vue", "@nuxt/kit", "effect"]) {
     const path = await realpath(
       name === "effect" ? "node_modules/effect" : join("packages/nuxt/node_modules", name),
     )
     await symlink(path, join(modules, name), "junction")
   }
   if (process.env.TELEFFECT_NUXT_E2E === "1") {
-    const { version } = JSON.parse(await readFile("packages/nuxt/package.json", "utf8"))
-    const dest = join(modules, "teleffect-nuxt")
-    await mkdir(dest)
-    await promisify(execFile)("tar", [
-      "-xzf",
-      "dist/teleffect-nuxt-" + version + ".tgz",
-      "--strip-components=1",
-      "-C",
-      dest,
-    ])
-    const pkg = JSON.parse(await readFile(join(dest, "package.json"), "utf8"))
-    assert.equal(pkg.name, "teleffect-nuxt")
-    assert.equal(pkg.license, "MIT")
-    assert.ok(pkg.peerDependencies.teleffect)
-    assert.equal(pkg.private, undefined)
-    assert.equal(pkg.peerDependenciesMeta, undefined)
-    assert.match(await readFile(join(dest, "LICENSE"), "utf8"), /MIT License/)
+    const { version } = JSON.parse(await readFile("package.json", "utf8"))
+    for (const name of ["teleffect", "teleffect-nuxt"]) {
+      const dest = join(modules, name)
+      await mkdir(dest)
+      await promisify(execFile)("tar", [
+        "-xzf",
+        "dist/" + name + "-" + version + ".tgz",
+        "--strip-components=1",
+        "-C",
+        dest,
+      ])
+      const pkg = JSON.parse(await readFile(join(dest, "package.json"), "utf8"))
+      assert.equal(pkg.name, name)
+      assert.equal(pkg.version, version)
+      assert.equal(pkg.license, "MIT")
+      assert.equal(pkg.private, undefined)
+      if (name === "teleffect-nuxt") {
+        assert.equal(pkg.peerDependencies.teleffect, "^" + version)
+        assert.equal(pkg.peerDependenciesMeta, undefined)
+      }
+      assert.match(await readFile(join(dest, "LICENSE"), "utf8"), /MIT License/)
+    }
   } else
     for (const entry of ["package.json", "dist"]) {
       await cp(join("packages/nuxt", entry), join(modules, "teleffect-nuxt", entry), {

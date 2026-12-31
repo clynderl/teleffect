@@ -4,11 +4,13 @@ A Nuxt 4 module for the [Teleffect](https://github.com/clynderl/teleffect) Mini 
 
 ## Install
 
-The npm package `teleffect@0.1.0` supplies the Vue composables. The Nuxt module ships separately as a development archive. Build it from a checkout with `pnpm install --frozen-lockfile` and `pnpm pack:release`. Copy `dist/teleffect-nuxt-0.1.0-dev.0.tgz` to a Nuxt 4 app using Vue 3.5 and Node 24.12 or newer.
+In a Nuxt 4 project with Vue 3.5 and Node.js 24.12 or newer, install the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and its runtime peers. Keep the core and module on the same minor version.
 
 ```bash
-pnpm add --allow-build=esbuild teleffect@0.1.0 effect@4.2.3 ./teleffect-nuxt-0.1.0-dev.0.tgz
+pnpm add teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3
 ```
+
+With npm, run `npm install teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3`.
 
 Enable the module in `nuxt.config.ts`.
 
@@ -39,4 +41,4 @@ const { data, error, refetch } = useTelegramQuery(Profile, {})
 
 Queries run after mount. The transport looks up `Telegram.WebApp.Serverless` on every call. Outside Telegram, use a fake transport or handle `TransportError`. For real calls, serve the generated static files on [Telegram Serverless](https://core.telegram.org/bots/serverless/) and open the Mini App in Telegram. Never put the bot token or CLI credentials into client code.
 
-Read the [Nuxt guide](https://github.com/clynderl/teleffect/blob/main/website/content/nuxt.md) for contracts, configuration, local testing and deployment.
+Read the [Nuxt guide](https://clynderl.github.io/teleffect/docs/nuxt/) for contracts, configuration, local testing and deployment.

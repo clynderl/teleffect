@@ -2,20 +2,15 @@
 
 Connect a Nuxt 4 Mini App to your bot’s [Mini App RPC endpoints](/docs/rpc). The module provides the native Telegram transport in the browser and auto-imports three Vue composables.
 
-## Install the development archive
+## Install
 
-The published `teleffect@0.1.0` package includes the [Vue composables](/docs/vue). It does **not** include the new `teleffect-nuxt` module. Build the separate archive from an up-to-date [source checkout](https://github.com/clynderl/teleffect) using Node 24.12 or newer and pnpm 12.29.0.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm pack:release
-```
-
-Copy `dist/teleffect-nuxt-0.1.0-dev.0.tgz` to an existing Nuxt 4 application with Vue 3.5. In the application directory, install the archive alongside the runtime and Effect.
+In a Nuxt 4 project with Vue 3.5 and Node.js 24.12 or newer, install the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and its runtime peers. Keep the core and module on the same minor version.
 
 ```bash
-pnpm add --allow-build=esbuild teleffect@0.1.0 effect@4.2.3 ./teleffect-nuxt-0.1.0-dev.0.tgz
+pnpm add teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3
 ```
+
+With npm, run `npm install teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3`.
 
 ## Enable the module
 

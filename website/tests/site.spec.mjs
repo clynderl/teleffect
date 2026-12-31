@@ -86,3 +86,26 @@ test("prerendered articles have usable anchors and internal links", async ({ pag
     }
   }
 })
+
+test("the homepage, changelog and installation commands identify the same release", async ({
+  page,
+}) => {
+  const { version } = JSON.parse(await readFile("../package.json", "utf8"))
+  await page.goto(base)
+  await expect(page.locator(".release")).toContainText("v" + version)
+  await page.locator(".release").click()
+  await expect(page.locator("h2").first()).toHaveText("v" + version)
+  await expect(
+    page.locator('a[href="https://github.com/clynderl/teleffect/releases/tag/v' + version + '"]'),
+  ).toHaveCount(1)
+  for (const [slug, packages] of [
+    ["installation", ["teleffect"]],
+    ["react", ["teleffect"]],
+    ["nuxt", ["teleffect", "teleffect-nuxt"]],
+  ]) {
+    await page.goto(base + "docs/" + slug + "/")
+    const commands = page.locator(".prose pre").first()
+    for (const name of packages) await expect(commands).toContainText(name + "@" + version)
+    await expect(commands).not.toContainText(".tgz")
+  }
+})

@@ -1,6 +1,6 @@
 # Teleffect examples
 
-These standalone projects use the workspace packages from `0.2.0-dev.0`. The public `teleffect@0.1.0` release predates the Rolldown compiler and typed KV pagination.
+These projects use the Teleffect 0.2.0 workspace packages. The examples compile with Rolldown and run in a local VM with mock Telegram services.
 
 | Example                           | Try it                                      | What to inspect                                                          |
 | --------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |

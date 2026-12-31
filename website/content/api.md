@@ -17,12 +17,13 @@ The native entry requires Telegram’s SDK. For server TypeScript projects use t
 
 ## Shared and client
 
-| Import        | Exports                                                                               |
-| ------------- | ------------------------------------------------------------------------------------- |
-| teleffect/rpc | contract, client, payload, assertJson                                                 |
-| teleffect/vue | useTelegramQuery, useTelegramMutation, provideTelegramTransport, telegramTransportKey |
+| Import          | Exports                                                                               |
+| --------------- | ------------------------------------------------------------------------------------- |
+| teleffect/rpc   | contract, client, payload, assertJson                                                 |
+| teleffect/react | TelegramProvider, useTelegramQuery, useTelegramMutation                               |
+| teleffect/vue   | useTelegramQuery, useTelegramMutation, provideTelegramTransport, telegramTransportKey |
 
-Install Vue 3.5 separately for the composables. Keep the server SDK out of the browser dependency graph.
+Install React 19 for the hooks or Vue 3.5 for the composables. Keep the server SDK out of the browser dependency graph.
 
 ## Node tooling
 
@@ -36,14 +37,12 @@ Install Vue 3.5 separately for the composables. Keep the server SDK out of the b
 
 Alchemy requires its matching optional peer. See [deployment and recovery](/docs/deployment) for CLI syntax and version constraints.
 
-## Development preview
+## Delivery and storage
 
-The [source build](/docs/installation#build-from-source) adds the following APIs.
+Use `telegram(token).status()` from `teleffect/deploy` for webhook, queue and schedule diagnostics. The [CLI](/docs/deployment#inspect-delivery) exposes the same check.
 
-| Import           | API                                                                            |
-| ---------------- | ------------------------------------------------------------------------------ |
-| teleffect/react  | TelegramProvider, useTelegramQuery, useTelegramMutation                        |
-| teleffect/sdk    | list and entries on KV stores, SDK error type, parameters and retryAfter       |
-| teleffect/deploy | telegram(token).status() for read-only webhook, queue and schedule diagnostics |
+KV stores from `teleffect/sdk` support typed `list` and `entries` pages. Inspect `SdkError.type`, `parameters` and `retryAfter` when the platform declines a call. See [database and storage](/docs/storage).
 
-See [React and Next.js](/docs/react) for Client Components and [Nuxt module](/docs/nuxt) for the separate Nuxt integration. Both use the shared RPC contract format.
+## Framework integrations
+
+See [React and Next.js](/docs/react) for Client Components and [Nuxt module](/docs/nuxt) for the separate `teleffect-nuxt` package. Both use the shared RPC contract format.

@@ -5,6 +5,7 @@ Use a separate Serverless-enabled bot per stage. An app id is public. Its token 
 ## Commands
 
 ```text
+teleffect status [--production]
 teleffect check [root]
 teleffect build [root]
 teleffect run [root] <module> [input] [context]
@@ -20,7 +21,7 @@ The root defaults to the current directory. Use `teleffect --help`, `teleffect <
 
 ## Inspect delivery
 
-The development build adds `teleffect status [--production]`. It works outside a project and uses the same target checks as other remote commands. The JSON result reports webhook synchronization, pending updates, expected and actual update names, queue counts, and schedule state. It omits webhook URLs, raw errors and job payloads.
+Run `teleffect status [--production]` to inspect the bot. This works outside a project and uses the same target checks as other remote commands. The JSON result reports webhook synchronization, pending updates, expected and actual update names, queue counts, and schedule state. It omits webhook URLs, raw errors and job payloads.
 
 Check both `webhook.inSync` and `queue.inSync` when automating diagnostics. The CLI can read a healthy response that reports a routing mismatch. The two services are read independently, so counts represent nearby observations. The command makes no changes to delivery settings.
 
@@ -46,9 +47,9 @@ The top-level keys in `teleffect.json` are `schedules` and `static`. Omitting a 
 
 ## Static Mini App hosting
 
-Build the front end before running Teleffect. The npm release `0.1.0` supports `"static": { "source": "web/dist", "spa": true }` in `teleffect.json`. The directory must be inside the project and contain `index.html`. For Nuxt or Next.js use a static export. With `spa` enabled, Telegram serves the entry page for missing extensionless routes.
+Build the front end before running Teleffect. For a simple static site, set `"static": { "source": "web/dist", "spa": true }` in `teleffect.json`. The directory must be inside the project and contain `index.html`. For Nuxt or Next.js use a static export. With `spa` enabled, Telegram serves the entry page for missing extensionless routes.
 
-**Source preview** — The local `teleffect-0.2.0-dev.0.tgz` build also supports `immutable`, `headers` and `redirects`. Use this example only when the assets directory contains exclusively content-hashed files.
+To customize how Telegram serves the site, configure `immutable`, `headers` and `redirects`. Use this example only when the assets directory contains exclusively content-hashed files.
 
 ```json
 {

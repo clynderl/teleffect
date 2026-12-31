@@ -6,14 +6,49 @@ useSeoMeta({ title: "Changelog", description: "Changes to the Teleffect framewor
     <div class="eyebrow">PROJECT</div>
     <h1>Changelog</h1>
     <div class="prose">
-      <h2>In development</h2>
+      <h2>v0.2.0</h2>
       <p>
-        The <NuxtLink to="/docs/installation#build-from-source">source build</NuxtLink> includes a
-        <NuxtLink to="/docs/compiler">Rolldown compiler</NuxtLink>, read-only delivery diagnostics,
-        typed KV pagination and new Mini App hosting rules. Try
-        <NuxtLink to="/docs/react">React and Next.js</NuxtLink> or the separate
-        <NuxtLink to="/docs/nuxt">Nuxt module</NuxtLink>.
+        <a href="https://github.com/clynderl/teleffect/releases/tag/v0.2.0">GitHub Release</a> ·
+        December 31, 2026
       </p>
+      <p>
+        Install <a href="https://www.npmjs.com/package/teleffect/v/0.2.0">teleffect@0.2.0</a>
+        for the runtime, CLI and client libraries. Nuxt projects can add
+        <a href="https://www.npmjs.com/package/teleffect-nuxt/v/0.2.0">teleffect-nuxt@0.2.0</a>.
+      </p>
+      <h3>Build and deploy</h3>
+      <ul>
+        <li>
+          The <NuxtLink to="/docs/compiler">Rolldown compiler</NuxtLink> emits shared ES modules and
+          preserves a single schema.
+        </li>
+        <li>
+          Inspect webhook routing, queue depth and schedules with <code>teleffect status</code>.
+        </li>
+        <li>
+          Configure
+          <NuxtLink to="/docs/deployment#static-mini-app-hosting"
+            >headers, redirects and immutable assets</NuxtLink
+          >
+          for Mini Apps.
+        </li>
+      </ul>
+      <h3>Application development</h3>
+      <ul>
+        <li>
+          Use typed queries and mutations in
+          <NuxtLink to="/docs/react">React and Next.js</NuxtLink> or enable the
+          <NuxtLink to="/docs/nuxt">Nuxt module</NuxtLink> for Vue auto-imports.
+        </li>
+        <li>
+          Page through KV keys and decoded records. Use
+          <NuxtLink to="/docs/storage">SDK error metadata</NuxtLink> to handle rate limits.
+        </li>
+        <li>
+          Explore an inline poll and a private notes Mini App in the
+          <NuxtLink to="/examples">examples</NuxtLink>.
+        </li>
+      </ul>
       <h2>v0.1.0</h2>
       <p>
         <a href="https://github.com/clynderl/teleffect/releases/tag/v0.1.0">GitHub Release</a> ·

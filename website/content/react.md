@@ -2,17 +2,12 @@
 
 Use React 19 hooks to call [Mini App endpoints](/docs/rpc). The same contract checks inputs and responses and tells TypeScript what each hook returns.
 
-## Install from source
+## Install
 
-`teleffect/react` is on the main branch. The published `teleffect@0.1.0` package does not include it. Build the archive from source, then install it in an existing React 19 or Next.js App Router project. These commands assume the front end lives in a sibling directory called `mini-app`.
+In an existing React 19 or Next.js App Router project, install the core package and Effect. The React hooks are exported from `teleffect/react`.
 
 ```bash
-git clone https://github.com/clynderl/teleffect.git
-cd teleffect
-pnpm install --frozen-lockfile
-pnpm test:package
-cd ../mini-app
-pnpm add ../teleffect/dist/teleffect-0.2.0-dev.0.tgz effect@4.2.3
+pnpm add teleffect@0.2.0 effect@4.2.3
 ```
 
 Keep React and React DOM on matching 19.x versions. For TypeScript, use the matching React types. Keep browser types and the bot's `teleffect/sdk-types` in separate TypeScript projects.
