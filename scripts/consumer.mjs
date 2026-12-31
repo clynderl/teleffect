@@ -1,3 +1,4 @@
+import { checkReadme } from "./readme.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from "node:fs/promises"
@@ -20,6 +21,7 @@ try {
     "--prefer-offline",
     resolve("dist/teleffect-" + version + ".tgz"),
     "effect@4.2.3",
+    "typescript@7.1.2",
   )
   for (const kind of ["handlers", "endpoints", "tasks"]) {
     await mkdir(join(dir, "src", kind), { recursive: true })
@@ -64,7 +66,7 @@ try {
  // @ts-expect-error Reject incompatible task versions
  enqueue(Reminder, {version: 2, chatId: 1, text:"a"})`,
   )
-  run(resolve("node_modules/.bin/tsc"), "-p", ".")
+  run(join(dir, "node_modules/.bin/tsc"), "-p", ".")
   const bin = join(dir, "node_modules/.bin/teleffect")
   run(bin, "--version")
   run(bin, "--help")
@@ -104,6 +106,7 @@ try {
       await import(pathToFileURL(join(dir, "node_modules/teleffect", entry.import)).href)
   }
   console.log("Packed consumer verified")
+  await checkReadme(dir)
 } finally {
   await rm(dir, { recursive: true, force: true })
 }
