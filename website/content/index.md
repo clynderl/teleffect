@@ -8,7 +8,7 @@ Teleffect is a TypeScript framework for [Telegram Serverless](https://core.teleg
 - A [Mini App endpoint](/docs/rpc) accepts a JSON object from an authenticated Telegram Mini App.
 - A [task](/docs/tasks) processes a queued payload or a scheduled invocation.
 
-The compiler bundles the modules you use and leaves the native SDK imports for Telegram. A local [test harness](/docs/testing) lets you exercise the resulting modules without a bot token.
+The [compiler](/docs/compiler) bundles the modules you use and leaves the native SDK imports for Telegram. A local [test harness](/docs/testing) lets you exercise the resulting modules without a bot token.
 
 ## How a message travels
 

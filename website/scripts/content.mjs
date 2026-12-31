@@ -5,14 +5,18 @@ import { examples } from "./examples.mjs"
 
 const sections = [
   ["Start here", "index", "Introduction"],
+  ["Start here", "platform", "Telegram Serverless"],
   ["Start here", "installation", "Installation"],
   ["Start here", "first-bot", "Your first bot"],
+  ["Build", "compiler", "Compiling for Telegram"],
   ["Build", "handlers", "Bot handlers"],
   ["Build", "rpc", "Mini App RPC"],
   ["Build", "tasks", "Tasks and schedules"],
   ["Build", "storage", "Database and storage"],
   ["Build", "workflow", "Durable workflows", "../docs/workflow.md"],
   ["Integrations", "vue", "Vue and Nuxt", "../docs/vue.md"],
+  ["Integrations", "nuxt", "Nuxt module"],
+  ["Integrations", "react", "React and Next.js"],
   ["Ship", "testing", "Testing"],
   ["Ship", "deployment", "Deployment and recovery", "../docs/deployment.md"],
   ["Ship", "runtime", "Runtime limits"],
@@ -20,7 +24,7 @@ const sections = [
 ]
 const shiki = await createHighlighter({
   themes: ["github-dark", "github-light"],
-  langs: ["typescript", "json", "bash", "vue", "javascript"],
+  langs: ["typescript", "tsx", "jsx", "json", "bash", "vue", "javascript"],
 })
 const highlight = (code, lang) =>
   shiki.codeToHtml(code.trimEnd(), {
@@ -116,10 +120,8 @@ shiki.dispose()
 
 // Compile the very snippets displayed on the site against an in-memory SDK.
 // The real Telegram SDK and all Node-only control plane code stay out of the browser.
-const { build } = await import("esbuild")
-await build({
-  stdin: {
-    contents: `
+const { rolldown } = await import("rolldown")
+const preview = `
     import handler from "demo:0"
     import endpoint from "demo:1"
     import task from "demo:2"
@@ -130,40 +132,42 @@ await build({
       if(index===0)await handler(message,{update:{message}})
       else await task({version:1,chatId:42},{task:{name:"reminder"}})
       return sent.pop()
-    }`,
-    resolveDir: process.cwd(),
-  },
+    }`
+const bundle = await rolldown({
+  input: "demo:main",
   platform: "browser",
-  format: "esm",
-  bundle: true,
-  treeShaking: true,
-  minify: true,
-  outfile: ".data/play.js",
-  alias: {
-    "teleffect/native": "@teleffect/runtime/native",
-    "teleffect/rpc": "@teleffect/rpc",
-    teleffect: "@teleffect/runtime",
+  resolve: {
+    alias: {
+      "teleffect/native": "@teleffect/runtime/native",
+      "teleffect/rpc": "@teleffect/rpc",
+      teleffect: "@teleffect/runtime",
+    },
   },
   plugins: [
     {
       name: "preview",
-      setup(build) {
-        build.onResolve({ filter: /^(sdk|demo:\d+)$/ }, (args) => ({
-          path: args.path,
-          namespace: "preview",
-        }))
-        build.onLoad({ filter: /.*/, namespace: "preview" }, ({ path }) => ({
-          loader: "ts",
-          resolveDir: process.cwd(),
-          contents:
-            path === "sdk"
-              ? "export const sent=[];export const api={sendMessage:async({text})=>sent.push(text)};export const EndpointError=Error;export const tasks={}"
-              : examples[Number(path.slice(5))].code,
-        }))
+      resolveId(id) {
+        if (/^(sdk|demo:(main|[0-9]+))$/.test(id)) return "\0" + id
+      },
+      load(id) {
+        if (id === "\0demo:main") return preview
+        if (id === "\0sdk")
+          return "export const sent=[];export const api={sendMessage:async({text})=>sent.push(text)};export const EndpointError=Error;export const tasks={}"
+        if (id.startsWith("\0demo:"))
+          return { code: examples[Number(id.slice(6))].code, moduleType: "ts" }
       },
     },
   ],
+  onLog(level, log, handler) {
+    if (log.code === "UNRESOLVED_IMPORT") throw Error(log.message)
+    if (log.code !== "CIRCULAR_DEPENDENCY") handler(level, log)
+  },
 })
+try {
+  await bundle.write({ file: ".data/play.js", format: "esm", minify: true, comments: false })
+} finally {
+  await bundle.close()
+}
 await writeFile(
   ".data/play.d.ts",
   "export declare function execute(index:number, text:string):Promise<string>",

@@ -154,3 +154,53 @@ test("a schema without tables still emits a deployable nonempty ES module", asyn
   assert.deepEqual(Object.keys(await vm.load("schema.js")), [])
   await emit(root, artifact)
 })
+
+test("Rolldown emits portable named chunks without rewriting schema-like string data", async (t) => {
+  const build = async (subpath) => {
+    const { root, put } = await project(t, subpath)
+    await put(
+      "src/shared.ts",
+      'import { descriptor } from "./schema.js"; export const read = () => [descriptor, "teleffect:canonical-schema"]',
+    )
+    for (const name of ["first", "second"])
+      await put(
+        "src/tasks/" + name + ".ts",
+        'import { read } from "../shared.js"; export default read',
+      )
+    const a = await compile(root)
+    assert.ok(
+      Object.keys(a.sources).some((name) => /^lib\/chunks\/shared-[a-f0-9]+\.js$/.test(name)),
+    )
+    const vm = sandbox(a.sources)
+    const [value, literal] = await vm.invoke("tasks/first", {})
+    assert.equal(value, (await vm.load("schema.js")).descriptor)
+    assert.equal(literal, "teleffect:canonical-schema")
+    return a
+  }
+  const a = await build("a")
+  const b = await build("another/path")
+  assert.deepEqual(a.hashes, b.hashes)
+  assert.equal(a.hash, b.hash)
+})
+
+test("Rolldown rejects missing packages, invalid SDK imports and ambiguous schemas", async (t) => {
+  const { root, put } = await project(t)
+  for (const dep of ["some-unknown-package-teleffect", "sdk/unsupported", "node:fs"]) {
+    await put("src/tasks/job.ts", 'import * as mod from "' + dep + '"; export default ()=>mod')
+    await assert.rejects(compile(root))
+  }
+  await put("src/tasks/job.ts", "export default ()=>42")
+  await put("src/schema.ts", "export default {}")
+  await assert.rejects(compile(root), /named exports/)
+})
+
+test("entry directories and the canonical schema cannot be redirected through symlinks", async (t) => {
+  const { root, put } = await project(t)
+  await put("outside/job.ts", "export default ()=>1")
+  await symlink(join(root, "outside"), join(root, "src/handlers"))
+  await assert.rejects(compile(root), /handlers directory without symlinks/)
+  await rm(join(root, "src/handlers"))
+  await rm(join(root, "src/schema.ts"))
+  await symlink(join(root, "outside/job.ts"), join(root, "src/schema.ts"))
+  await assert.rejects(compile(root), /canonical schema.ts/)
+})

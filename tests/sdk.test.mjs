@@ -104,3 +104,49 @@ test("measurements preserve failures and contain no payload", async () => {
     1,
   )
 })
+
+test("KV listing keeps namespaces, opaque cursors, pages and schema decoding separate", async () => {
+  const sdk = { kv: memoryStore() }
+  const rows = store("kv", "bot", Schema.DateFromString)
+  assert.equal(store("cache", "bot", Schema.String).list, undefined)
+  const now = new Date("2026-12-31T01:00:00Z")
+  for (const id of ["foo:2", "foo:1", "other"]) await run(sdk, rows.set(id, now))
+  await sdk.kv.set("another:foo:1", "bad")
+  const first = await run(sdk, rows.list({ prefix: "foo:", limit: 1 }))
+  assert.deepEqual(first.keys, ["foo:1"])
+  assert.ok(first.cursor)
+  const next = await run(sdk, rows.entries({ prefix: "foo:", cursor: first.cursor }))
+  assert.deepEqual(next, { entries: [["foo:2", now]], cursor: null })
+  await sdk.kv.set("bot:bad", "not a date")
+  await assert.rejects(run(sdk, rows.entries()))
+  for (const op of [
+    rows.list({ prefix: "?" }),
+    rows.list({ limit: 0 }),
+    rows.list({ limit: 1001 }),
+    rows.entries({ limit: 101 }),
+  ])
+    await assert.rejects(run(sdk, op))
+  sdk.kv.entries = async () => ({ entries: [], cursor: "opaque" })
+  assert.deepEqual(await run(sdk, rows.entries()), { entries: [], cursor: "opaque" })
+  sdk.kv.list = async () => ({ keys: ["other:key"], cursor: null })
+  await assert.rejects(run(sdk, rows.list()), (e) => e._tag === "SdkError")
+})
+
+test("SDK errors expose rate-limit metadata without retrying the request", async () => {
+  let calls = 0
+  const cause = { type: "RATE_LIMITED", parameters: { retry_after: 4 } }
+  const sdk = {
+    kv: {
+      list: async () => {
+        calls++
+        throw cause
+      },
+    },
+  }
+  const error = await run(sdk, Effect.flip(store("kv", "state", Schema.String).list()))
+  assert.equal(error.operation, "kv.list")
+  assert.equal(error.type, "RATE_LIMITED")
+  assert.equal(error.retryAfter, 4)
+  assert.equal(error.cause, cause)
+  assert.equal(calls, 1)
+})

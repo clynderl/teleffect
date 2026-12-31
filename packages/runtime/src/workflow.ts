@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { contract, type Contract } from "@teleffect/rpc"
 import { enqueue } from "./index.js"
-import { request, store, type Native } from "./sdk.js"
+import { request, store, type Native, type SdkError } from "./sdk.js"
 
 // Version of the queued payloads and of the stored record layout.
 const Wake = Schema.Struct({ version: Schema.Literal(1), id: Schema.String })
@@ -56,11 +56,7 @@ export const complete = (output: Schema.Json = null): Next => ({ _tag: "Complete
 export const continueAfter = (delay: number): Next => ({ _tag: "Continue", delay })
 
 export type LeaseLost = { readonly _tag: "LeaseLost"; readonly id: string }
-export type SdkError = {
-  readonly _tag: "SdkError"
-  readonly operation: string
-  readonly cause: unknown
-}
+export type { SdkError } from "./sdk.js"
 
 export interface StepContext {
   readonly id: string

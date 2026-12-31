@@ -7,7 +7,7 @@ import type { TasksApi } from "./index.js"
 
 type Write = { ttl?: number }
 type Read = { bigint?: boolean; consistent?: boolean }
-type Page = { prefix?: string; limit?: number; cursor?: string | null }
+export type Page = { prefix?: string; limit?: number; cursor?: string | null }
 export interface Store {
   get(key: string, options?: Read): Promise<unknown>
   getMany(keys: string[], options?: Read): Promise<unknown[]>
@@ -37,11 +37,44 @@ export interface Persistent extends Store {
 export type Native = typeof import("sdk") & { tasks: TasksApi; kv: Persistent; cache: Store }
 export const Sdk = Context.Service<Native>("teleffect/Sdk")
 
+export interface SdkError {
+  readonly _tag: "SdkError"
+  readonly operation: string
+  readonly cause: unknown
+  readonly type?: string
+  readonly parameters?: Record<string, unknown>
+  readonly retryAfter?: number
+}
+
+function sdkError(operation: string, cause: unknown): SdkError {
+  const base = { _tag: "SdkError", operation, cause } as const
+  if (
+    typeof cause !== "object" ||
+    cause === null ||
+    !("type" in cause) ||
+    typeof cause.type !== "string"
+  )
+    return base
+  const params = "parameters" in cause ? cause.parameters : null
+  const parameters =
+    params && typeof params === "object" && !Array.isArray(params)
+      ? (params as Record<string, unknown>)
+      : undefined
+  const delay = parameters?.retry_after
+  return {
+    ...base,
+    type: cause.type,
+    parameters,
+    retryAfter:
+      typeof delay === "number" && Number.isFinite(delay) && delay >= 0 ? delay : undefined,
+  }
+}
+
 export function request<A>(operation: string, fn: (sdk: Native) => Promise<A>) {
   return Effect.flatMap(Sdk, (sdk) =>
     Effect.tryPromise({
       try: () => fn(sdk),
-      catch: (cause) => ({ _tag: "SdkError", operation, cause }) as const,
+      catch: (cause) => sdkError(operation, cause),
     }),
   )
 }
@@ -69,7 +102,7 @@ function validate(value: unknown) {
   return value
 }
 type Kind = "kv" | "cache"
-export function store<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unknown>) {
+function baseStore<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unknown>) {
   const encode = Schema.encodeEffect(schema)
   const decode = (value: unknown) =>
     value === null ? Effect.succeed(null) : Schema.decodeUnknownEffect(schema)(value)
@@ -116,6 +149,76 @@ export function store<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, 
       }),
   }
 }
+// Telegram cursors are opaque. Forward a single page per call, including empty pages.
+function listing<A>(namespace: string, schema: Schema.Codec<A, unknown>) {
+  function page(options: Page, max: number) {
+    const { limit, cursor, prefix = "" } = options
+    if (
+      typeof prefix !== "string" ||
+      (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > max)) ||
+      (cursor != null && typeof cursor !== "string")
+    )
+      throw Error("Invalid KV page")
+    const base = namespace + ":"
+    const full = prefix ? keyOf(namespace, prefix) : base
+    if (!namespace || !/^[A-Za-z0-9_.:/-]{1,127}$/.test(base)) throw Error("Invalid KV namespace")
+    return {
+      prefix: full,
+      ...(limit === undefined ? {} : { limit }),
+      ...(cursor === undefined ? {} : { cursor }),
+    }
+  }
+  function local(key: string, prefix: string) {
+    const id = key.slice(namespace.length + 1)
+    if (!key.startsWith(prefix) || keyOf(namespace, id) !== key) throw Error("Unexpected KV key")
+    return id
+  }
+  function next(cursor: string | null) {
+    if (cursor !== null && typeof cursor !== "string") throw Error("Invalid KV cursor")
+    return cursor
+  }
+  const decode = Schema.decodeUnknownEffect(schema)
+  return {
+    list: (options: Page = {}) =>
+      request("kv.list", async (sdk) => {
+        const args = page(options, 1000)
+        const { keys, cursor } = await sdk.kv.list(args)
+        return { keys: keys.map((key) => local(key, args.prefix)), cursor: next(cursor) }
+      }),
+    entries: (options: Page = {}) =>
+      request("kv.entries", async (sdk) => {
+        const args = page(options, 100)
+        const { entries, cursor } = await sdk.kv.entries(args)
+        return {
+          entries: entries.map(([key, value]) => [local(key, args.prefix), value] as const),
+          cursor: next(cursor),
+        }
+      }).pipe(
+        Effect.flatMap(({ entries, cursor }) =>
+          Effect.forEach(entries, ([key, value]) =>
+            Effect.map(decode(value), (v) => [key, v] as [string, A]),
+          ).pipe(Effect.map((entries) => ({ entries, cursor }))),
+        ),
+      ),
+  }
+}
+
+type StoreApi<A> = ReturnType<typeof baseStore<A>>
+export function store<A>(
+  kind: "kv",
+  namespace: string,
+  schema: Schema.Codec<A, unknown>,
+): StoreApi<A> & ReturnType<typeof listing<A>>
+export function store<A>(
+  kind: Kind,
+  namespace: string,
+  schema: Schema.Codec<A, unknown>,
+): StoreApi<A>
+export function store<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unknown>) {
+  const common = baseStore(kind, namespace, schema)
+  return kind === "kv" ? { ...common, ...listing(namespace, schema) } : common
+}
+
 export function counter(kind: Kind, namespace: string) {
   return {
     incr: (key: string, delta = 1, ttl?: number, create = true) =>

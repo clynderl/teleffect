@@ -18,7 +18,7 @@ try {
     "--no-fund",
     "--no-audit",
     "--ignore-scripts",
-    "--prefer-offline",
+    "--prefer-online",
     resolve("dist/teleffect-" + version + ".tgz"),
     "effect@4.2.3",
     "typescript@7.1.2",
@@ -90,6 +90,23 @@ try {
   )
   run(process.execPath, "--experimental-vm-modules", join(dir, "verify.mjs"))
   const meta = JSON.parse(await readFile(join(dir, "node_modules/teleffect/package.json"), "utf8"))
+  assert.equal(meta.dependencies.rolldown, "1.6.0")
+  assert.equal(meta.dependencies.esbuild, undefined)
+  assert.equal(meta.dependencies["@grammyjs/tgcloud"], undefined)
+  assert.match(
+    await readFile(join(dir, "node_modules/teleffect/THIRD-PARTY-NOTICES.txt"), "utf8"),
+    /@grammyjs\/tgcloud@0.4.0.*MIT/,
+  )
+  const lock = JSON.parse(await readFile(join(dir, "package-lock.json"), "utf8"))
+  assert.ok(!Object.keys(lock.packages).some((p) => p.endsWith("node_modules/esbuild")))
+  assert.match(
+    await readFile(join(dir, "node_modules/teleffect/react/index.js"), "utf8"),
+    /^["']use client["']/,
+  )
+  assert.match(
+    await readFile(join(dir, "node_modules/teleffect/vue/index.js"), "utf8"),
+    /@teleffect\/vue\/transport/,
+  )
   assert.equal(meta.license, "MIT")
   assert.equal(
     await readFile(join(dir, "node_modules/teleffect/LICENSE"), "utf8"),
@@ -101,7 +118,7 @@ try {
     if (
       typeof entry !== "string" &&
       entry.import &&
-      !["./native", "./alchemy", "./vue"].includes(id)
+      !["./native", "./alchemy", "./vue", "./react"].includes(id)
     )
       await import(pathToFileURL(join(dir, "node_modules/teleffect", entry.import)).href)
   }

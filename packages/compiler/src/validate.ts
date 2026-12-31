@@ -72,8 +72,7 @@ export function inspect(code: string, file: string) {
   })
 }
 
-// esbuild resolves .js → .ts and tsconfig aliases before applying the absolute
-// external rule. Relocate only the resulting module specifiers, never user data.
+// Relocate only the schema import specifier. A shared chunk may be one directory deeper.
 export function linkModule(code: string, file: string, exportsByFile: Map<string, string[]>) {
   const ast = parseModule(code)
   simple(ast, {
@@ -94,9 +93,9 @@ export function linkModule(code: string, file: string, exportsByFile: Map<string
     const spec = String(value)
     if (/^sdk(?:\/(?:db|api|fetch|tasks))?$/.test(spec)) continue
     const dir = posix.dirname(file)
-    let dep = posix.join(dir, spec)
-    if (spec === "../src/schema.ts" || dep === "../src/schema.ts") {
-      dep = "schema.js"
+    const canonical = spec === "teleffect:canonical-schema"
+    const dep = canonical ? "schema.js" : posix.join(dir, spec)
+    if (canonical) {
       const rel = posix.relative(dir, dep)
       output =
         output.slice(0, start) +
@@ -104,7 +103,8 @@ export function linkModule(code: string, file: string, exportsByFile: Map<string
         output.slice(end)
     }
     const available = exportsByFile.get(dep)
-    if (!/^\.{1,2}\//.test(spec) || !available) throw Error(file + ": invalid import " + spec)
+    if ((!canonical && !/^\.{1,2}\//.test(spec)) || !available)
+      throw Error(file + ": invalid import " + spec)
     if (stmt.type === "ExportAllDeclaration") continue
     for (const binding of stmt.specifiers) {
       if (binding.type === "ImportNamespaceSpecifier") continue

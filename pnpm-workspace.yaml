@@ -9,6 +9,7 @@ minimumReleaseAgeExclude:
   - "@fontsource-variable/geist-mono@6.0.2"
   - "@fontsource-variable/geist@6.0.2"
   - "@lucide/vue@1.97.0"
+  - teleffect@0.1.0
 # Nuxt static build tooling. Keep the affected archive and glob parsers patched.
 overrides:
   "@mapbox/node-pre-gyp>tar": 8.2.3

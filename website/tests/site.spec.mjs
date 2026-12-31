@@ -52,6 +52,15 @@ test("documentation navigation, keyboard search, links, theme persistence", asyn
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light")
   await page.getByText("Examples", { exact: true }).first().click()
   await expect(page.locator("h1")).toHaveText("Examples")
+  for (const project of ["playground", "button-poll", "private-notes"]) {
+    await expect(
+      page.locator(
+        '.projects a[href="https://github.com/clynderl/teleffect/tree/main/examples/' +
+          project +
+          '"]',
+      ),
+    ).toHaveCount(1)
+  }
 })
 test("mobile layout, menu and docs drawer", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 820 })

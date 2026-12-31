@@ -29,9 +29,21 @@ Install Vue 3.5 separately for the composables. Keep the server SDK out of the b
 | Import                    | Exports                          |
 | ------------------------- | -------------------------------- |
 | teleffect/compiler        | compile, emit                    |
-| teleffect/deploy          | telegram, plan, apply            |
+| teleffect/deploy          | telegram, plan, apply, recover   |
 | teleffect/testing         | sandbox                          |
 | teleffect/testing/storage | memoryStore                      |
 | teleffect/alchemy         | Deployment, providers, lifecycle |
 
 Alchemy requires its matching optional peer. See [deployment and recovery](/docs/deployment) for CLI syntax and version constraints.
+
+## Development preview
+
+The [source build](/docs/installation#build-from-source) adds the following APIs.
+
+| Import           | API                                                                            |
+| ---------------- | ------------------------------------------------------------------------------ |
+| teleffect/react  | TelegramProvider, useTelegramQuery, useTelegramMutation                        |
+| teleffect/sdk    | list and entries on KV stores, SDK error type, parameters and retryAfter       |
+| teleffect/deploy | telegram(token).status() for read-only webhook, queue and schedule diagnostics |
+
+See [React and Next.js](/docs/react) for Client Components and [Nuxt module](/docs/nuxt) for the separate Nuxt integration. Both use the shared RPC contract format.

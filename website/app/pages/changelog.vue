@@ -6,8 +6,19 @@ useSeoMeta({ title: "Changelog", description: "Changes to the Teleffect framewor
     <div class="eyebrow">PROJECT</div>
     <h1>Changelog</h1>
     <div class="prose">
+      <h2>In development</h2>
+      <p>
+        The <NuxtLink to="/docs/installation#build-from-source">source build</NuxtLink> includes a
+        <NuxtLink to="/docs/compiler">Rolldown compiler</NuxtLink>, read-only delivery diagnostics,
+        typed KV pagination and new Mini App hosting rules. Try
+        <NuxtLink to="/docs/react">React and Next.js</NuxtLink> or the separate
+        <NuxtLink to="/docs/nuxt">Nuxt module</NuxtLink>.
+      </p>
       <h2>v0.1.0</h2>
-      <p>npm release · December 31, 2026</p>
+      <p>
+        <a href="https://github.com/clynderl/teleffect/releases/tag/v0.1.0">GitHub Release</a> ·
+        December 31, 2026
+      </p>
       <p>
         The first installable build brings the runtime, compiler and CLI into one
         <a href="https://www.npmjs.com/package/teleffect/v/0.1.0">npm package</a>. Follow the

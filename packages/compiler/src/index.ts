@@ -11,10 +11,12 @@ import {
   realpath,
 } from "node:fs/promises"
 import path from "node:path"
-import { build, transform, type BuildOptions } from "esbuild"
+import { isDeepStrictEqual } from "node:util"
+import { rolldown } from "rolldown"
+import { transform } from "rolldown/utils"
 import { CronExpressionParser } from "cron-parser"
 import { updates } from "./updates.js"
-import { collect, validAsset, type StaticConfig } from "./static.js"
+import { collect, servingConfig, validAsset, type StaticConfig } from "./static.js"
 import { inspect, linkModule } from "./validate.js"
 
 const isModule = (name: string) =>
@@ -54,7 +56,7 @@ async function configFor(root: string, entries: string[]): Promise<Config> {
     throw Error("Invalid teleffect.json")
   for (const [name, s] of Object.entries(config.schedules ?? {})) {
     if (
-      !/^[\w-]+$/.test(name) ||
+      !/^[\w-]{1,64}$/.test(name) ||
       !record(s) ||
       Object.keys(s).some((key) => !["task", "cron", "input", "enabled"].includes(key)) ||
       typeof s.task !== "string" ||
@@ -80,10 +82,13 @@ async function configFor(root: string, entries: string[]): Promise<Config> {
 async function discover(src: string) {
   const entries: string[] = []
   for (const kind of ["handlers", "endpoints", "tasks"]) {
-    const files = await readdir(path.join(src, kind), { withFileTypes: true }).catch((e) => {
-      if (e.code === "ENOENT") return []
-      throw e
+    const directory = path.join(src, kind)
+    const info = await lstat(directory).catch((e) => {
+      if (e.code !== "ENOENT") throw e
     })
+    if (!info) continue
+    if (!info.isDirectory()) throw Error("Expected " + kind + " directory without symlinks")
+    const files = await readdir(directory, { withFileTypes: true })
     for (const file of files) {
       const name = file.name.slice(0, -3)
       if (
@@ -102,60 +107,83 @@ async function discover(src: string) {
 export async function compile(directory: string) {
   const root = await realpath(directory),
     src = path.join(root, "src")
+  if (!(await lstat(src)).isDirectory()) throw Error("Expected src directory without symlinks")
+  const schema = path.join(src, "schema.ts")
+  if (!(await lstat(schema)).isFile())
+    throw Error("Expected one canonical schema.ts without symlinks")
   const entries = await discover(src)
   const config = await configFor(root, entries)
   const sources: Record<string, string> = {}
-  const options: BuildOptions = {
-    absWorkingDir: root,
-    outbase: src,
-    outdir: "tgcloud",
-    format: "esm",
-    platform: "neutral",
-    target: "es2025",
-    bundle: true,
-    write: false,
-    minify: true,
-    metafile: true,
-    logLevel: "silent",
-    chunkNames: "lib/chunks/[name]-[hash]",
-    legalComments: "none",
-  }
-  const schema = path.join(src, "schema.ts")
   const inputs = new Set<string>()
   const exportsByFile = new Map<string, string[]>()
+  const stale = path.join(src, "schema.js")
+  const projectFile = (file: string) =>
+    !path.relative(root, file).split(path.sep).includes("node_modules")
+  // Keep exactly one schema namespace, even when several entry points share a chunk.
   for (const schemaOnly of [true, false]) {
-    const result = await build({
-      ...options,
-      splitting: !schemaOnly,
-      entryPoints: schemaOnly ? [schema] : entries.map((name) => path.join(src, name + ".ts")),
-      external: schemaOnly ? ["sdk", "sdk/*"] : ["sdk", "sdk/*", schema],
+    const bundle = await rolldown({
+      cwd: root,
+      input: schemaOnly
+        ? { schema }
+        : Object.fromEntries(entries.map((name) => [name, path.join(src, name + ".ts")])),
+      platform: "neutral",
+      preserveEntrySignatures: "strict",
+      resolve: { extensionAlias: { ".js": [".js", ".ts"] } },
+      transform: { target: "es2025" },
+      external: /^sdk(?:\/|$)/,
+      onLog(level, log, handler) {
+        if (log.code === "UNRESOLVED_IMPORT") throw Error(log.message)
+        if (log.code !== "CIRCULAR_DEPENDENCY" && log.code !== "EMPTY_BUNDLE") handler(level, log)
+      },
+      plugins: [
+        {
+          name: "teleffect-serverless",
+          async resolveId(id, importer, options) {
+            if (!importer || schemaOnly || !projectFile(importer)) return null
+            const resolved = await this.resolve(id, importer, { ...options, skipSelf: true })
+            if (resolved?.id === schema) return { id: "teleffect:canonical-schema", external: true }
+            return resolved
+          },
+          async transform(code, file) {
+            if (!path.isAbsolute(file)) return
+            if (file === stale || (!schemaOnly && file === schema))
+              throw Error(
+                "Expected one canonical schema.ts. Check for stale JavaScript or symlinked schema files",
+              )
+            if (inputs.has(file)) return
+            inputs.add(file)
+            if (!projectFile(file) || file.endsWith(".json")) return
+            const result = await transform(file, code, { target: "es2025" })
+            if (result.errors.length) throw Error(result.errors[0]!.message)
+            inspect(result.code, path.relative(root, file))
+          },
+        },
+      ],
     })
-    for (const file of Object.keys(result.metafile!.inputs)) {
-      const resolved = path.resolve(root, file)
-      if (!schemaOnly && (resolved === schema || resolved === path.join(src, "schema.js")))
-        throw Error(
-          "Expected one canonical schema.ts. Check for stale JavaScript or symlinked schema files",
-        )
-      inputs.add(resolved)
-    }
-    for (const [file, meta] of Object.entries(result.metafile!.outputs)) {
-      const name = path
-        .relative(path.join(root, "tgcloud"), path.resolve(root, file))
-        .split(path.sep)
-        .join("/")
-      if (!isModule(name)) throw Error("Invalid output module " + name)
-      if (schemaOnly && meta.exports.includes("default"))
-        throw Error("schema.ts must use named exports")
-      exportsByFile.set(name, meta.exports)
-      if (meta.entryPoint && !schemaOnly && !meta.exports.includes("default"))
-        throw Error(file + " must export default")
-      if (meta.imports.some((i) => i.kind === "dynamic-import" || i.kind === "require-call"))
-        throw Error("Unsupported import in " + file)
-    }
-    for (const f of result.outputFiles!) {
-      const name = path.relative(path.join(root, "tgcloud"), f.path).split(path.sep).join("/")
-      // esbuild removes empty exports. Telegram rejects zero-byte modules (MODULE_CODE_REQUIRED).
-      sources[name] = f.text.trim() ? f.text : "export {};\n"
+    try {
+      const { output } = await bundle.generate({
+        format: "esm",
+        entryFileNames: "[name].js",
+        chunkFileNames: "lib/chunks/shared-[hash].js",
+        hashCharacters: "hex",
+        minify: true,
+        comments: false,
+      })
+      for (const chunk of output) {
+        const name = chunk.fileName
+        if (chunk.type !== "chunk" || !isModule(name) || Object.hasOwn(sources, name))
+          throw Error("Invalid output module " + name)
+        if (schemaOnly && chunk.exports.includes("default"))
+          throw Error("schema.ts must use named exports")
+        if (!schemaOnly && chunk.isEntry && !chunk.exports.includes("default"))
+          throw Error(name + " must export default")
+        if (chunk.dynamicImports.length) throw Error("Unsupported import in " + name)
+        exportsByFile.set(name, chunk.exports)
+        // Telegram rejects zero-byte modules (MODULE_CODE_REQUIRED).
+        sources[name] = chunk.code.trim() ? chunk.code : "export {};\n"
+      }
+    } finally {
+      await bundle.close()
     }
   }
   const effects = new Set<string>()
@@ -164,17 +192,6 @@ export async function compile(directory: string) {
     // Include subpath-only imports (Schema, Context, etc.) from nested installations.
     const effectRoot = /^(.*\/node_modules\/effect\/(?:dist|src))\//.exec(normalized)
     if (effectRoot) effects.add(effectRoot[1]!)
-    if (
-      path.relative(root, file).split(path.sep).includes("node_modules") ||
-      file.endsWith(".json")
-    )
-      continue
-    const code = await readFile(file, "utf8")
-    inspect(
-      (await transform(code, { loader: file.endsWith(".ts") ? "ts" : "js", target: "es2025" }))
-        .code,
-      path.relative(root, file),
-    )
   }
   if (effects.size > 1) throw Error("Duplicate Effect runtimes")
   const files = Object.keys(sources).sort()
@@ -217,7 +234,7 @@ function snapshot(artifact: Artifact) {
   if (site) {
     if (
       !config.static ||
-      site.config.spa !== (config.static.spa ?? false) ||
+      !isDeepStrictEqual(site.config, servingConfig(config.static)) ||
       site.files.size !== Object.keys(site.manifest).length
     )
       throw Error("Invalid static manifest")
@@ -229,9 +246,7 @@ function snapshot(artifact: Artifact) {
       files.set("web/" + name, copy)
     }
   }
-  const nativeConfig = site
-    ? { ...config, static: { source: "web", spa: site.config.spa } }
-    : config
+  const nativeConfig = site ? { ...config, static: { source: "web", ...site.config } } : config
   files.set("tgcloud.jsonc", JSON.stringify(nativeConfig, null, 2))
   files.set(
     "manifest.json",

@@ -21,6 +21,18 @@ A bot can acknowledge a command now, schedule a reminder for later and show a pr
 
 **Start here** · [Build a reminder bot](#build-a-reminder-bot) · [Test it locally](#test-it-locally) · [Add a Mini App](#add-a-mini-app) · [Deploy](#deploy-to-a-test-bot) · [Runtime limits](#runtime-limits) · [Contribute](#develop-teleffect)
 
+## Releases and development builds
+
+[GitHub Release v0.1.0](https://github.com/clynderl/teleffect/releases/tag/v0.1.0) contains the exact npm archive and its SHA-256 checksum. The tutorial below works on this release.
+
+The main branch builds `teleffect-0.2.0-dev.0.tgz` with [Rolldown](https://clynderl.github.io/teleffect/docs/compiler/), React 19 hooks, typed KV pagination, static hosting rules and `teleffect status` for read-only webhook and task diagnostics. It also builds `teleffect-nuxt-0.1.0-dev.0.tgz` for Nuxt 4. These are local previews. Run `pnpm pack:release` from a prepared checkout and install the resulting archive from `dist/`.
+
+| Mini App                                                                 | Integration                                                                                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Vue 3.5](https://clynderl.github.io/teleffect/docs/vue/)                | Use the composables in `teleffect/vue`.                                                                                                                       |
+| [Nuxt 4](https://clynderl.github.io/teleffect/docs/nuxt/)                | Use the separate module for auto-imports and a client-only Telegram bridge. Generate static files with Nuxt.                                                  |
+| [React 19 and Next.js](https://clynderl.github.io/teleffect/docs/react/) | Import `TelegramProvider`, `useTelegramQuery` and `useTelegramMutation` from `teleffect/react`. For the App Router, use a Client Component and static export. |
+
 ## Build a reminder bot
 
 Use Node.js 24.12+ and an ESM project. This example replies to `/start`, queues a one-minute reminder on `/remind` and ignores other messages. You can build and test it without a Telegram account or token.
@@ -269,6 +281,16 @@ Run commands with `npx teleffect` or `pnpm exec teleffect`. The optional project
 
 **Validate on staging** — Real Mini App sign-in, authorization, database migrations, recurring schedules, rate limits, load and recovery under failure. One successful delivery does not establish throughput or reliability. See the [compatibility notes](docs/research.md) and [milestones](docs/status.md).
 
+## Runnable projects
+
+The [examples directory](examples/README.md) contains complete workspace projects. After installing the repository dependencies, run `pnpm build` to compile every example and `pnpm test` to exercise them using local SDK fixtures.
+
+| Project                                 | What to inspect                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------- |
+| [Playground](examples/playground)       | Route messages, queue a reminder and expose an authenticated profile endpoint.      |
+| [Button poll](examples/button-poll)     | Process callback queries and use atomic KV writes to accept one vote per user.      |
+| [Private notes](examples/private-notes) | Check ownership, expire records and reject conflicting edits with compare-and-swap. |
+
 ## Develop Teleffect
 
 The repository uses a pnpm workspace. Source packages live in `packages/`, a working bot in [examples/playground](examples/playground), local tests in `tests/` and the Nuxt documentation in [website](website/README.md).
@@ -291,7 +313,7 @@ pnpm test:package
 | `pnpm verify:release`       | Add strict declaration checks, package installation, static site generation and Chromium tests. |
 | `pnpm test:cloud`           | Opt-in read-only probes on an explicitly configured test bot.                                   |
 
-Install Chromium with `pnpm --filter @teleffect/website exec playwright install chromium` or set `CHROMIUM_PATH` before the release checks. The local archive and SHA-256 checksum are in `dist/`. See [contributor guidance](AGENTS.md) and the [release checklist](docs/release.md).
+Install Chromium with `pnpm --filter @teleffect/website exec playwright install chromium` or set `CHROMIUM_PATH` before the release checks. The archives and SHA-256 checksums are in `dist/`. After packing, run `pnpm test:nuxt` or `pnpm test:next` to check each static export and browser hydration independently. See [contributor guidance](AGENTS.md) and the [release checklist](docs/release.md).
 
 ## License
 

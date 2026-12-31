@@ -1,10 +1,16 @@
 # Database and storage
 
-Each bot owns its database, persistent KV and evictable cache. Choose storage based on consistency and retention needs.
+Each bot owns a SQLite database, persistent KV and an evictable cache. Choose where to store a value based on how you will retrieve it and what happens if it disappears.
+
+| Store  | Good fit                                                       | Important constraint                                       |
+| ------ | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| SQLite | Search reminders by due time, join records or calculate totals | Schema changes need a separate migration.                  |
+| KV     | Read one workflow by ID or claim a record atomically           | Ordinary reads can lag writes.                             |
+| Cache  | Avoid recalculating a report or count recent requests          | Entries can disappear early. Keep durable state elsewhere. |
 
 ## SQLite
 
-Declare tables once in `src/schema.ts`. The compiler preserves a canonical module for table descriptors.
+Declare named table exports in `src/schema.ts`. Teleffect compiles one canonical module so the platform and your queries use the same descriptors.
 
 ```ts
 import { table, integer } from "sdk/db"
@@ -15,25 +21,93 @@ export const counters = table("counters", {
 })
 ```
 
-Import tables from the relative schema.js path. Use `query(db => db.select().from(counters).all())` from teleffect/sdk to run the asynchronous query. Deploying code does not apply database changes. Preview migrations separately.
+From a handler, import the descriptor by its relative `.js` path. Give `query` the promise from the terminal operation. This helper reads at most one matching row.
+
+```ts
+import { eq } from "sdk/db"
+import { query } from "teleffect/sdk"
+import { counters } from "../schema.js"
+
+export const readCounter = (id: number) =>
+  query((db) => db.select().from(counters).where(eq(counters.id, id)).get())
+```
+
+Telegram’s [query builder](https://core.telegram.org/bots/serverless/#querying) converts column modes for table-bound queries. Raw SQL can return a timestamp as a number or JSON as text. Bind input values through parameters or the SDK’s tagged SQL template. Keep untrusted input out of raw SQL fragments.
+
+The platform [disallows foreign keys](https://core.telegram.org/bots/serverless/#no-foreign-keys). Use ordinary ID columns, enforce ownership in application code and plan how to clean up dependent rows. Preview changes with `teleffect migrate-preview` and apply reviewed [migrations](https://core.telegram.org/bots/serverless/#migrations) separately. During a rollout, keep code compatible with the old schema until the migration completes.
 
 ## KV and cache
 
+A typed store prefixes every key with its namespace and a colon. It encodes writes and decodes reads with the supplied Schema. The example creates a record only if the key is missing and uses a consistent read to see the current value.
+
 ```ts
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { store, counter } from "teleffect/sdk"
+import { counter, store } from "teleffect/sdk"
 
 const names = store("kv", "names", Schema.String)
 const hits = counter("cache", "hits")
 
-// Inside an Effect generator
-yield * names.add("42", "Alex")
-const name = yield * names.get("42", true)
-const count = yield * hits.incr("42", 1, 60)
+export const visit = (id: string, firstName: string) =>
+  Effect.gen(function* () {
+    const created = yield* names.add(id, firstName)
+    const name = yield* names.get(id, true)
+    const count = yield* hits.incr(id, 1, 60)
+    return { created, name, count }
+  })
 ```
 
-The namespace and key together must fit 128 characters. Values must be non-null JSON up to 64 KiB. A TTL is between one second and 30 days. Cache entries may disappear earlier.
+Choose distinct namespaces and stable key components. For `names.get("42")`, the stored key is `names:42`. A colon inside an ID can create an ambiguous namespace boundary. Keep IDs in a fixed format.
+
+- The complete key allows 1–128 ASCII letters, digits, underscores, hyphens, periods, colons or slashes.
+- The typed store accepts non-null JSON values up to 64 KiB. A missing value reads as `null`. `getMany` preserves input order and accepts up to 100 keys.
+- An explicit TTL ranges from 1 to 2,592,000 seconds. Replacing a value without a TTL removes its previous expiry. Without a TTL, KV retains the value until deletion and cache retains it for at most 30 days.
+- `incr` applies its TTL only when creating a counter. `decr` leaves a missing key absent. A large counter can return a bigint. Encode it explicitly before returning it from a JSON endpoint.
 
 ## Avoid lost writes
 
-Ordinary KV reads can lag. Use consistent reads sparingly and prefer atomic add, incr or compareAndSwap for competing invocations. Do not assume transactions across services.
+Use [atomic operations](https://core.telegram.org/bots/serverless/#atomic-operations) for competing workers. `add` creates only a missing key. `compareAndSwap` checks the expected value and writes a replacement in one operation.
+
+```ts
+import * as Schema from "effect/Schema"
+import { store } from "teleffect/sdk"
+
+const jobs = store("kv", "jobs", Schema.String)
+
+export const claim = (jobId: string) => jobs.compareAndSwap(jobId, "queued", "running")
+```
+
+Continue only when the returned `ok` is true. On a mismatch, `value` gives the observed state. The claim covers one key. If a worker dies after claiming a job, a plain `running` marker can strand it forever. For recovery, record a lease deadline and check ownership before completion. See [durable workflows](/docs/workflow).
+
+## Page through KV
+
+**Preview** — The local `teleffect-0.2.0-dev.0.tgz` build adds typed `list` and `entries` on KV stores. The example reads one page of decoded values. A stored key such as `orders:open:7` appears as `open:7` in the result.
+
+```ts
+import * as Schema from "effect/Schema"
+import { store } from "teleffect/sdk"
+
+const orders = store("kv", "orders", Schema.Struct({ total: Schema.Int }))
+
+export const openOrders = (cursor: string | null = null) =>
+  orders.entries({ prefix: "open:", limit: 25, cursor })
+```
+
+To continue, pass the returned cursor back with the same prefix. A short page can still have a next page. Stop only at `cursor === null`. Limit each invocation’s work and save progress for the next run.
+
+On npm version `0.1.0`, use the native methods via `request`. Include the namespace yourself and decode each value before using it.
+
+```ts
+import { request } from "teleffect/sdk"
+
+export const rawPage = (cursor: string | null = null) =>
+  request("kv.entries", (sdk) => sdk.kv.entries({ prefix: "orders:open:", limit: 25, cursor }))
+```
+
+Telegram supports [listing](https://core.telegram.org/bots/serverless/#listing-keys) only for persistent KV. A page holds up to 1,000 keys with `list` or 100 key-value pairs with `entries`.
+
+## Handle service failures
+
+Consistent reads and listings are rate-limited. On `RATE_LIMITED`, respect the service’s suggested delay and resume in a later invocation. On `LIMIT_EXCEEDED`, check key length, encoded size, TTL, batch size and capacity before retrying. A full KV store still permits deletes and overwrites of existing keys. See [Telegram’s storage errors](https://core.telegram.org/bots/serverless/#errors).
+
+The npm `0.1.0` adapter preserves the original rejection in `SdkError.cause`. The preview also exposes `type`, `parameters` and `retryAfter` when supplied by the service. Handle Schema decoding failures separately, especially when older records can coexist with newer application code.

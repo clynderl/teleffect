@@ -18,6 +18,12 @@ The root defaults to the current directory. Use `teleffect --help`, `teleffect <
 
 `run tasks/health` treats a leading module name as the module. Write a project root with such a name as `./tasks/health`.
 
+## Inspect delivery
+
+The development build adds `teleffect status [--production]`. It works outside a project and uses the same target checks as other remote commands. The JSON result reports webhook synchronization, pending updates, expected and actual update names, queue counts, and schedule state. It omits webhook URLs, raw errors and job payloads.
+
+Check both `webhook.inSync` and `queue.inSync` when automating diagnostics. The CLI can read a healthy response that reports a routing mismatch. The two services are read independently, so counts represent nearby observations. The command makes no changes to delivery settings.
+
 ## Choose the target
 
 Every command that contacts Telegram needs TGCLOUD_TOKEN and one matching opt-in:
@@ -36,9 +42,36 @@ Inject the token from a secret manager. Never pass it as an argument. Before wri
 3. To publish the reviewed plan, run `teleffect deploy dev "$REVIEW"`, substituting its exact review digest. If the plan removes any modules, static files or schedules, inspect every removal before deliberately adding `--allow-removals`. This includes obsolete hashed chunks.
 4. Review schema changes separately with `teleffect migrate-preview`. This runs the official CLI with `migrate --local --dry-run`. Teleffect never applies migrations. For an approved additive migration use the official interactive `tgcloud migrate` from the reviewed build directory with the same bot token. Review the deployed schema and pending changes before confirming. Destructive changes need their own explicit approval and recovery plan.
 
-The compiler uses file conventions. The only supported top-level keys in teleffect.json are schedules and static. For a Mini App set `"static": { "source": "web/dist", "spa": true }`. The directory must be inside the project and have index.html. Dot entries are skipped. Symlinks, private key files and reserved api/ paths are rejected. Review all remaining files before publishing. Static files are read into memory. Headers, redirects and custom cache rules are outside this adapter.
+The top-level keys in `teleffect.json` are `schedules` and `static`. Omitting a block preserves its deployed counterpart. An empty `schedules` object clears all schedules. Scheduling uses five-field UTC cron. The compiler validates task references and cron syntax. A worker checks its input when invoked. An existing schedule cannot refer to a removed task.
 
-An omitted block leaves its deployed counterpart alone. An empty schedules object clears schedules. A false static value removes hosting. Scheduling uses five-field UTC cron. The compiler validates task references and cron syntax. The task schema checks its input when invoked. An existing schedule cannot refer to a removed task.
+## Static Mini App hosting
+
+Build the front end before running Teleffect. The npm release `0.1.0` supports `"static": { "source": "web/dist", "spa": true }` in `teleffect.json`. The directory must be inside the project and contain `index.html`. For Nuxt or Next.js use a static export. With `spa` enabled, Telegram serves the entry page for missing extensionless routes.
+
+**Source preview** — The local `teleffect-0.2.0-dev.0.tgz` build also supports `immutable`, `headers` and `redirects`. Use this example only when the assets directory contains exclusively content-hashed files.
+
+```json
+{
+  "static": {
+    "source": "web/dist",
+    "spa": true,
+    "immutable": ["/assets/*"],
+    "headers": [
+      { "path": "/*", "set": { "Referrer-Policy": "no-referrer" } },
+      { "path": "/index.html", "set": { "X-Robots-Tag": null } }
+    ],
+    "redirects": [{ "from": "/settings", "to": "/account", "status": 302 }]
+  }
+}
+```
+
+Use at most 50 rules per array. Match an exact path or a directory prefix ending in `/*`. Write paths directly, without percent encoding, whitespace, query strings or fragments.
+
+- **Immutable assets.** Browsers can retain a matching file for a year. Change its name whenever the content changes. The compiler rejects immutable rules that cover HTML, including nested pages.
+- **Response headers.** Later matching rules override earlier values. A null value removes a header. A rule can set up to 20 names with values up to 1,024 characters each. Telegram reserves transport headers and several other names. Check that your headers allow Telegram Web to embed your Mini App.
+- **Redirects.** Existing files take priority. The first matching rule sends visitors to one fixed absolute path or HTTPS URL. The default status is 301. Choose 302, 307 or 308 when appropriate. Review the destination before publishing.
+
+The compiler skips dot entries, rejects symlinks, private key extensions and reserved `api/` paths, and reads the remaining files into memory. Inspect the full output for secrets. Review the serving settings even when no file contents changed. Telegram performs the final [hosting validation](https://core.telegram.org/bots/serverless/#mini-app-front-end). To remove the hosted site, set `"static": false` and review the removal plan.
 
 ## Concurrency and ownership
 

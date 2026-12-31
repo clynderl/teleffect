@@ -34,7 +34,7 @@ Use the VM for trusted modules. It is not a security boundary. Add mocks for SDK
 
 Create a separate test bot in BotFather, enable Serverless and obtain its CLI access token. Inject TGCLOUD_TOKEN through a secret manager and set TELEFFECT_TEST_APP to the matching public app id. Never embed tokens in code.
 
-From the framework repository, run `pnpm test:cloud`. It invokes health, calls getMe, reads diagnostic keys and supplies a synthetic profile context. No migration, deployment or message is required.
+From the framework repository, run `pnpm test:cloud`. It invokes health, calls getMe, reads diagnostic keys, lists one page of a dedicated KV prefix, checks queue and webhook status and supplies a synthetic profile context. No migration, deployment or message is required.
 
 ## Before production
 

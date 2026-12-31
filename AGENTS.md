@@ -22,6 +22,6 @@ Local tests must work without credentials or Telegram access. Keep tokens out of
 
 ## Distribution and documentation
 
-- Run `pnpm test:package` for the single ESM archive and its isolated consumer. Public imports use teleffect and its exported subpaths. Keep control-plane imports out of server and browser graphs.
+- Run `pnpm test:package` to build both archives, check an isolated ESM consumer and execute the README and documentation examples. Rolldown compiles user modules and browser demo snippets. The stable npm package and the local development build can differ, so label preview-only features in the docs. Public imports use teleffect and its exported subpaths. Keep control-plane imports out of server and browser graphs.
 - See [website/README.md](website/README.md) for the Nuxt documentation pipeline. Verify types, generation and Chromium tests with `pnpm verify:release` before release. Keep tests offline with respect to Telegram.
 - Review public changes and deployment scope separately. The GitHub Pages branch contains only generated site files. Never include package archives, credentials, private project state or test output.

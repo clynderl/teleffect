@@ -719,6 +719,15 @@ dialog::backdrop {
 .guides {
   margin: 42px 0 100px;
 }
+.projects {
+  border-top: 1px solid var(--line);
+  padding-top: 44px;
+}
+.projects h2 {
+  margin: 12px 0;
+  font-size: clamp(28px, 3vw, 36px);
+  letter-spacing: -0.04em;
+}
 .guides strong {
   gap: 8px;
   margin-bottom: 6px;

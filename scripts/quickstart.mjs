@@ -25,9 +25,10 @@ try {
   await put("package.json", JSON.stringify({ name: "my-bot", private: true, type: "module" }))
   const commands = installation[0].code.split("\n").filter((line) => line.startsWith("pnpm "))
   assert.equal(commands.length, 3)
-  const spec = "teleffect@" + version
-  assert.ok(commands[0].split(" ").includes(spec))
-  if (!process.env.LIVE_NPM) commands[0] = commands[0].replace(spec, "./" + archive)
+  const spec = commands[0].split(" ").find((part) => part.startsWith("teleffect@"))
+  assert.ok(spec)
+  if (!process.env.LIVE_NPM)
+    commands[0] = commands[0].replace(spec, "./" + archive).replace(" --allow-build=esbuild", "")
   for (const line of commands) run("pnpm", ...line.split(" ").slice(1))
   await mkdir(join(dir, "src/handlers"), { recursive: true })
   await put("tsconfig.json", installation.find((block) => block.language === "json").code)

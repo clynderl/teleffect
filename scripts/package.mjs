@@ -1,3 +1,4 @@
+import { createRequire } from "node:module"
 import { execFileSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile, copyFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
@@ -21,6 +22,7 @@ const entries = {
   "./testing/storage": "testing/storage",
   "./compiler": "compiler/index",
   "./deploy": "deploy/index",
+  "./react": "react/index",
   "./vue": "vue/index",
   "./alchemy": "alchemy/index",
 }
@@ -34,7 +36,17 @@ const exports = Object.fromEntries(
 exports["./sdk-types"] = { types: "./sdk-types.d.ts" }
 exports["./package.json"] = "./package.json"
 try {
-  for (const dir of ["runtime", "rpc", "compiler", "deploy", "cli", "testing", "vue", "alchemy"]) {
+  for (const dir of [
+    "runtime",
+    "rpc",
+    "compiler",
+    "deploy",
+    "cli",
+    "testing",
+    "vue",
+    "react",
+    "alchemy",
+  ]) {
     const folder = join("packages", dir)
     const pkg = JSON.parse(await readFile(join(folder, "package.json"), "utf8"))
     if (pkg.version !== root.version) throw Error("Version mismatch: " + dir)
@@ -49,8 +61,9 @@ try {
         const file = name.slice(0, -3) + ext
         const raw = await readFile(join(folder, "dist", file), "utf8")
         const text = raw.replace(
-          /(["'])@teleffect\/([\w-]+)(?:\/([\w-]+))?\1/g,
-          (_, q, pkg, path) => q + "../" + pkg + "/" + (path ?? "index") + ".js" + q,
+          /(\bfrom\s+|\bimport\s*\(?\s*)(["'])@teleffect\/([\w-]+)(?:\/([\w-]+))?\2/g,
+          (_, prefix, q, pkg, path) =>
+            prefix + q + "../" + pkg + "/" + (path ?? "index") + ".js" + q,
         )
         if (text.includes("@teleffect/") && /(?:from |import\()["']@teleffect/.test(text))
           throw Error("Unresolved workspace import: " + file)
@@ -60,9 +73,21 @@ try {
       }
     }
   }
+  // Only the MIT ambient declarations are used. Leave grammY's separate bundler in devDependencies.
+  const require = createRequire(new URL("../packages/runtime/package.json", import.meta.url))
+  const grammy = resolve(require.resolve("@grammyjs/tgcloud"), "../..")
+  const upstream = JSON.parse(await readFile(join(grammy, "package.json"), "utf8"))
+  if (upstream.name !== "@grammyjs/tgcloud" || upstream.license !== "MIT")
+    throw Error("Review the upstream SDK declarations before packaging")
+  await copyFile(join(grammy, "types/sdk.d.ts"), join(stage, "sdk-types.d.ts"))
   await writeFile(
-    join(stage, "sdk-types.d.ts"),
-    '/// <reference types="@grammyjs/tgcloud/sdk" />\nexport {}\n',
+    join(stage, "THIRD-PARTY-NOTICES.txt"),
+    "sdk-types.d.ts from " +
+      upstream.name +
+      "@" +
+      upstream.version +
+      " (MIT)\n\n" +
+      (await readFile(join(grammy, "LICENSE"), "utf8")),
   )
   await copyFile("README.md", join(stage, "README.md"))
   await copyFile("LICENSE", join(stage, "LICENSE"))
@@ -81,9 +106,45 @@ try {
     exports,
     types: "./runtime/index.d.ts",
     dependencies,
-    peerDependencies: { effect: "~4.2.3", alchemy: "2.0.0-beta.88", vue: "^3.5.0" },
-    peerDependenciesMeta: { alchemy: { optional: true }, vue: { optional: true } },
+    peerDependencies: {
+      react: "^19.0.0",
+      effect: "~4.2.3",
+      alchemy: "2.0.0-beta.88",
+      vue: "^3.5.0",
+    },
+    peerDependenciesMeta: {
+      react: { optional: true },
+      alchemy: { optional: true },
+      vue: { optional: true },
+    },
   }
+  await pack(stage, pkg)
+  const nuxt = join(stage, "nuxt")
+  await mkdir(join(nuxt, "dist"), { recursive: true })
+  const module = JSON.parse(await readFile("packages/nuxt/package.json", "utf8"))
+  for (const file of ["dist/index.js", "dist/index.d.ts", "README.md"])
+    await copyFile(join("packages/nuxt", file), join(nuxt, file))
+  await copyFile("LICENSE", join(nuxt, "LICENSE"))
+  await pack(nuxt, {
+    name: module.name,
+    version: module.version,
+    type: "module",
+    description: module.description,
+    license: root.license,
+    homepage: pkg.homepage + "docs/nuxt/",
+    bugs: pkg.bugs,
+    engines: root.engines,
+    repository: { ...pkg.repository, directory: "packages/nuxt" },
+    exports: module.exports,
+    types: module.types,
+    dependencies: module.dependencies,
+    peerDependencies: module.peerDependencies,
+  })
+} finally {
+  await rm(stage, { recursive: true, force: true })
+}
+
+async function pack(stage, pkg) {
   await writeFile(join(stage, "package.json"), JSON.stringify(pkg, null, 2) + "\n")
   await mkdir(destination, { recursive: true })
   const [packed] = JSON.parse(
@@ -98,6 +159,4 @@ try {
     .digest("hex")
   await writeFile(path + ".sha256", checksum + "  " + packed.filename + "\n")
   console.log(packed.files.length, "files", packed.size, "bytes", path)
-} finally {
-  await rm(stage, { recursive: true, force: true })
 }

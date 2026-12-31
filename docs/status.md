@@ -6,7 +6,9 @@
 - [x] M3. Add a [reviewed deployment path](deployment.md), stage checks, static files, migration preview and an experimental Alchemy provider.
 - [x] M4 prototype. Add [Vue hooks](vue.md), spans, opt-in measurements and [recoverable background work](workflow.md).
 - [x] Verify deployment on an empty bot, delayed queue delivery, a KV compare-and-swap, key deletion and removal of temporary modules.
-- [ ] Verify real Mini App authentication, recurring schedules, database mutations, storage contention, platform limits and the full Alchemy and Nuxt integrations.
+- [x] Compile and link server modules with Rolldown. Run the platform probes with the generated modules.
+- [x] Verify React queries and mutations, Next.js static export and the Nuxt module with a simulated transport.
+- [ ] Verify real Mini App authentication, recurring schedules, database mutations, storage contention, platform limits and the Alchemy integration against a real target.
 
 ## Runtime boundaries
 

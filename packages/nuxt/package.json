@@ -1,0 +1,44 @@
+{
+  "name": "teleffect-nuxt",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "description": "Nuxt 4 integration for the Teleffect Telegram Mini App RPC client",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --emitDeclarationOnly"
+  },
+  "dependencies": {
+    "@nuxt/kit": "4.7.1"
+  },
+  "devDependencies": {
+    "nuxt": "4.7.1",
+    "teleffect": "0.1.0",
+    "typescript": "~6.0.3",
+    "vue": "3.5.48"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.0.0",
+    "teleffect": "^0.1.0 || ^0.2.0-0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "teleffect": {
+      "optional": true
+    }
+  }
+}

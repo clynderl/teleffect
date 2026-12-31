@@ -1,0 +1,16 @@
+{
+  "name": "@teleffect/button-poll",
+  "version": "0.2.0-dev.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node ../../packages/cli/dist/index.js build .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@grammyjs/tgcloud": "0.4.0",
+    "@teleffect/cli": "workspace:*",
+    "@teleffect/runtime": "workspace:*",
+    "effect": "4.2.3"
+  }
+}

@@ -1,6 +1,10 @@
 import { parseArgs } from "node:util"
 
 const commands = {
+  status: [
+    "[--production]",
+    "Read webhook, queue and schedule diagnostics without changing the bot",
+  ],
   check: ["[root]", "Compile and validate the project without writing files"],
   build: ["[root]", "Write the native modules to .teleffect/<hash> and print the path"],
   run: [
@@ -51,6 +55,7 @@ interface Base {
 export type Args =
   | { command: "help"; topic?: Command }
   | { command: "version" }
+  | { command: "status"; production: boolean }
   | (Base & { command: "check" | "build" | "migrate-preview" })
   | (Base & { command: "plan" | "recover"; stage: string })
   | (Base & { command: "deploy"; stage: string; review: string; allowRemovals: boolean })
@@ -84,6 +89,10 @@ export function parse(argv: string[]): Args {
   if (production && (name === "check" || name === "build"))
     throw fail("--production applies only to commands that contact Telegram")
 
+  if (name === "status") {
+    if (rest.length) throw fail("Unexpected arguments")
+    return { command: name, production }
+  }
   if (name === "run") {
     // A leading module means the root was omitted, unless a module follows it.
     const short = entry.test(rest[0] ?? "") && !entry.test(rest[1] ?? "")

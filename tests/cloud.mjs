@@ -1,13 +1,15 @@
 // Opt-in only. The SDK and data services behind runFunction are real.
 import { isDeepStrictEqual } from "node:util"
 import { createRequire } from "node:module"
+import { telegram } from "../packages/deploy/dist/index.js"
 import { compile } from "../packages/compiler/dist/index.js"
 
 const token = process.env.TGCLOUD_TOKEN
 if (
   !token ||
   !/^app\d+:[^:\s]+$/.test(token) ||
-  token.split(":")[0] !== process.env.TELEFFECT_TEST_APP
+  token.split(":")[0] !== process.env.TELEFFECT_TEST_APP ||
+  process.env.TELEFFECT_TEST_APP === process.env.TELEFFECT_PRODUCTION_APP
 )
   throw Error("Set the isolated test app identifier and its CLI token")
 if (process.env.TG_CLOUD_API_URL || process.env.TGCLOUD_BETA || process.env.TGCLOUD_DEBUG)
@@ -39,3 +41,7 @@ for (const [name, input, ctx, expected] of cases) {
     throw Error(name + " returned an unexpected result")
   console.log(name, "passed", Math.round(response.time * 1000), "ms")
 }
+
+// Decode both read-only management responses without logging the bot's data.
+await telegram(token).status()
+console.log("Webhook and queue diagnostics passed")

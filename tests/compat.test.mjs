@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { build } from "esbuild"
+import { rolldown } from "rolldown"
 import { sandbox } from "../packages/testing/dist/index.js"
 const missingTimer = /setTimeout is not defined/
 const missingSignal = /AbortController is not defined/
@@ -29,18 +29,22 @@ const cases = {
   "http-probe": { http: missingSignal },
 }
 for (const [file, probes] of Object.entries(cases)) {
-  const { outputFiles } = await build({
-    entryPoints: ["tests/probes/" + file + ".ts"],
-    write: false,
-    bundle: true,
+  const build = await rolldown({
+    input: "tests/probes/" + file + ".ts",
     platform: "neutral",
-    format: "esm",
-    target: "es2025",
-    minify: true,
+    transform: { target: "es2025" },
   })
+  let code
+  try {
+    const { output } = await build.generate({ format: "esm", minify: true })
+    assert.equal(output.length, 1)
+    code = output[0].code
+  } finally {
+    await build.close()
+  }
   for (const [key, expected] of Object.entries(probes)) {
     test("V8 / " + key, { timeout: 3000 }, async () => {
-      const { run } = await sandbox({ "probe.js": outputFiles[0].text }).load("probe.js")
+      const { run } = await sandbox({ "probe.js": code }).load("probe.js")
       if (expected instanceof RegExp) await assert.rejects(async () => run(key), expected)
       else if (expected === BigInt) assert.ok(BigInt(await run(key)) > 0n)
       else assert.deepEqual(structuredClone(await run(key)), expected)

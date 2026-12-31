@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { telegram } from "@teleffect/deploy"
 import { deployment, recovery } from "./deployment.js"
 import { help, parse, target } from "./args.js"
 import { spawnSync } from "node:child_process"
@@ -54,6 +55,12 @@ async function main() {
   }
   if (args.command === "version") {
     console.log(require("../package.json").version)
+    return
+  }
+  if (args.command === "status") {
+    target(args.command, args.production, process.env)
+    const status = await telegram(token).status()
+    console.log(redact(JSON.stringify(status, null, 2)))
     return
   }
   const { command, root } = args

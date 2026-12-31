@@ -22,8 +22,8 @@
     "@teleffect/rpc": "workspace:*",
     "@teleffect/runtime": "workspace:*",
     "@types/markdown-it": "^14.1.0",
-    "esbuild": "0.28.2",
     "markdown-it": "^14.1.0",
+    "rolldown": "1.6.0",
     "shiki": "4.8.3",
     "typescript": "~6.0.3",
     "vue-tsc": "3.4.5"

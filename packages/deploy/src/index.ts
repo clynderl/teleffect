@@ -1,3 +1,5 @@
+import { decodeStatus, type Status } from "./status.js"
+export type { Status } from "./status.js"
 import { createHash } from "node:crypto"
 import type { Artifact, Schedule } from "@teleffect/compiler"
 
@@ -387,7 +389,7 @@ export function decodeSnapshot(snapshot: Snapshot): Snapshot {
   fingerprint(remote)
   return remote
 }
-export function telegram(token: string): Manager {
+export function telegram(token: string): Manager & { status(): Promise<Status> } {
   // A strict alphabet also keeps fetch from quoting the token in a header error.
   if (!/^app\d+:[\w-]+$/.test(token)) throw Error("Invalid CLI token format")
   const appId = token.split(":")[0]!
@@ -420,6 +422,10 @@ export function telegram(token: string): Manager {
   }
   return {
     appId,
+    status: async () => {
+      const [webhook, tasks] = await Promise.all([call("webhook"), call("tasks")])
+      return decodeStatus(appId, webhook, tasks)
+    },
     prepare: (manifest, config) => call("static/prepare", { manifest, config }),
     upload: (id, bundle, bytes) =>
       call("static/blob/" + id + "?bundle=" + encodeURIComponent(bundle), undefined, bytes),

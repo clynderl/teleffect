@@ -58,4 +58,6 @@ pnpm verify
 pnpm test:package
 ```
 
-This produces `dist/teleffect-0.1.0.tgz` and a SHA-256 checksum. Copy the archive into the consumer project and replace `teleffect@0.1.0` with `./teleffect-0.1.0.tgz` in the install command. Record the commit and checksum alongside the archive.
+The main branch produces two development archives with SHA-256 checksums. Copy `dist/teleffect-0.2.0-dev.0.tgz` into the consumer project and run `pnpm add ./teleffect-0.2.0-dev.0.tgz effect@4.2.3`. This version uses [Rolldown](/docs/compiler) and includes [React hooks](/docs/react). The separate `dist/teleffect-nuxt-0.1.0-dev.0.tgz` contains the [Nuxt module](/docs/nuxt).
+
+For an exact copy of the npm release, use the archive and checksum attached to [GitHub Release v0.1.0](https://github.com/clynderl/teleffect/releases/tag/v0.1.0). Run `sha256sum -c teleffect-0.1.0.tgz.sha256` in the download directory.
