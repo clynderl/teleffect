@@ -7,10 +7,10 @@ Connect a Nuxt 4 Mini App to your bot’s [Mini App RPC endpoints](/docs/rpc). T
 In a Nuxt 4 project with Vue 3.5 and Node.js 24.12 or newer, install the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and its runtime peers. Keep the core and module on the same minor version.
 
 ```bash
-pnpm add teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3
+pnpm add teleffect-nuxt@0.3.0 teleffect@0.3.0 effect@4.2.3
 ```
 
-With npm, run `npm install teleffect-nuxt@0.2.0 teleffect@0.2.0 effect@4.2.3`.
+With npm, run `npm install teleffect-nuxt@0.3.0 teleffect@0.3.0 effect@4.2.3`.
 
 ## Enable the module
 
@@ -99,3 +99,7 @@ Run `pnpm exec nuxt generate` in the Mini App. If the Nuxt project is in `web/` 
 Review [the deployment plan](/docs/deployment) before publishing. Hosting serves the generated files. Nuxt server routes and Nitro middleware do not run there. Use Telegram endpoints for authenticated work.
 
 Real [Serverless calls](https://core.telegram.org/bots/webapps#serverless) require a Mini App hosted by Telegram Serverless and opened through Telegram. Telegram validates the caller’s init data. Check ownership and roles in your endpoint and keep CLI credentials out of Nuxt. A local browser mock and synthetic `tgcloud run --ctx` calls do not verify Telegram authentication.
+
+## Response deadline
+
+Set `teleffect: { timeoutMs: 18_000 }` in the Nuxt configuration to bound the wait for bridge responses. Queries and mutations can override this value with their own `timeoutMs`. Without a deadline the bridge can wait indefinitely. A `RpcTimeout` leaves the outcome of a write unknown. Refresh the record before deciding whether to retry.

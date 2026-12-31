@@ -1,6 +1,6 @@
 "use client"
 
-import { client, type Contract, type Transport } from "@teleffect/rpc"
+import { client, type ClientOptions, type Contract, type Transport } from "@teleffect/rpc"
 import * as Effect from "effect/Effect"
 import * as Equal from "effect/Equal"
 import {
@@ -35,7 +35,7 @@ export function TelegramProvider({ transport, children }: TelegramProviderProps)
   return createElement(TransportContext.Provider, { value: transport }, children)
 }
 
-export interface TelegramOptions {
+export interface TelegramOptions extends ClientOptions {
   /** Overrides the nearest provider. */
   readonly transport?: TransportSource
 }
@@ -66,12 +66,13 @@ async function send<I, O>(
   source: TransportSource | undefined,
   spec: Contract<I, O>,
   input: I,
+  timeoutMs: number | undefined,
 ): Promise<TelegramResult<O>> {
   try {
     const transport = typeof source === "function" ? source() : source
     if (!transport) return failure(new Error("Telegram transport is unavailable"))
     return await Effect.runPromise(
-      client(transport)(spec, input).pipe(
+      client(transport, { timeoutMs })(spec, input).pipe(
         Effect.match({
           onSuccess: (data): TelegramResult<O> => ({ ok: true, data }),
           onFailure: (error): TelegramResult<O> => ({ ok: false, error }),
@@ -102,7 +103,11 @@ function useRequest<I, O>(
   const source = options.transport ?? provided
   // An inline resolver is an accessor, not a new subscription on each render.
   const binding = typeof options.transport === "function" ? null : source
-  const scope = useMemo(() => ({ spec, input, enabled, binding }), [spec, input, enabled, binding])
+  const { timeoutMs } = options
+  const scope = useMemo(
+    () => ({ spec, input, enabled, binding, timeoutMs }),
+    [spec, input, enabled, binding, timeoutMs],
+  )
   const active = useRef<typeof scope | null>(null)
   const resolver = useRef(source)
   const sequence = useRef(0)
@@ -141,7 +146,7 @@ function useRequest<I, O>(
           isPending: true,
         },
       }))
-      const result = await send(resolver.current, scope.spec, value)
+      const result = await send(resolver.current, scope.spec, value, scope.timeoutMs)
       if (active.current === scope && id === sequence.current) {
         setSnapshot((previous) => ({
           scope,

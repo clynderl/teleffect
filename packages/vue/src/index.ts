@@ -1,4 +1,4 @@
-import { client, type Contract, type Transport } from "@teleffect/rpc"
+import { client, type ClientOptions, type Contract, type Transport } from "@teleffect/rpc"
 import * as Effect from "effect/Effect"
 import {
   computed,
@@ -30,12 +30,15 @@ export const telegramTransportKey: InjectionKey<TransportSource> = Symbol.for(
   "@teleffect/vue/transport",
 )
 
+/** Optional application-wide default, overridden by each composable's timeoutMs. */
+export const telegramTimeoutKey: InjectionKey<number> = Symbol.for("@teleffect/vue/timeout")
+
 /** Provides the transport to descendants of the current component. */
 export function provideTelegramTransport(source: TransportSource): void {
   provide(telegramTransportKey, source)
 }
 
-export interface TelegramOptions {
+export interface TelegramOptions extends ClientOptions {
   /** Takes precedence over the provided transport. */
   readonly transport?: TransportSource
 }
@@ -71,6 +74,8 @@ function useRequest<I, O>(spec: Contract<I, O>, options: TelegramOptions) {
   const source =
     options.transport ??
     (hasInjectionContext() ? inject(telegramTransportKey, undefined) : undefined)
+  const timeoutMs =
+    options.timeoutMs ?? (hasInjectionContext() ? inject(telegramTimeoutKey, undefined) : undefined)
   const data = shallowRef<O>()
   const error = shallowRef<TelegramError>()
   const isPending = shallowRef(false)
@@ -89,7 +94,7 @@ function useRequest<I, O>(spec: Contract<I, O>, options: TelegramOptions) {
       const transport = source?.()
       if (!transport) return failure(new Error("Telegram transport is unavailable"))
       return await Effect.runPromise(
-        client(transport)(spec, input()).pipe(
+        client(transport, { timeoutMs })(spec, input()).pipe(
           Effect.match({
             onSuccess: (value): TelegramResult<O> => ({ ok: true, data: value }),
             onFailure: (cause): TelegramResult<O> => ({ ok: false, error: cause }),

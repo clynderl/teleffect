@@ -120,7 +120,7 @@ if (process.env.TELEFFECT_NUXT_E2E === "1")
         join(root, "nuxt.config.ts"),
         `export default defineNuxtConfig({
    modules:["teleffect-nuxt"],
-   teleffect:{sdk:true},
+   teleffect:{sdk:true, timeoutMs:100},
    devtools:{enabled:false},telemetry:false,
    compatibilityDate:"2026-09-01",ssr:true
  })`,
@@ -216,15 +216,19 @@ if (process.env.TELEFFECT_NUXT_E2E === "1")
           call(name, input, done) {
             if (this !== window.Telegram.WebApp.Serverless) throw Error("unbound call")
             window.calls.push({ name, input })
+            if (window.calls.length === 1) return
             done(null, name === "rename" ? input.name : "Sam")
           },
         }
       })
       await page.getByText("Retry").click()
+      await page.getByText("RpcTimeout", { exact: true }).waitFor({ timeout: 5000 })
+      await page.getByText("Retry").click()
       await page.getByText("Sam", { exact: true }).waitFor({ timeout: 5000 })
       await page.getByText("Save").click()
       await page.getByText("Ada", { exact: true }).waitFor({ timeout: 5000 })
       assert.deepEqual(await page.evaluate(() => window.calls), [
+        { name: "getProfile", input: {} },
         { name: "getProfile", input: {} },
         { name: "rename", input: { name: "Ada" } },
       ])

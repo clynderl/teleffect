@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema"
 import * as Semaphore from "effect/Semaphore"
 import { contract, type Contract } from "@teleffect/rpc"
 import { enqueue } from "./index.js"
-import { request, store, type Native, type SdkError } from "./sdk.js"
+import { request, store, type Native, type SdkError, type StorageSchemaMismatch } from "./sdk.js"
 
 // Version of the queued payloads and of the stored record layout.
 const Wake = Schema.Struct({ version: Schema.Literal(1), id: Schema.String })
@@ -70,7 +70,11 @@ export interface StepContext {
     key: string,
     schema: Schema.Codec<A, unknown>,
     effect: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E | LeaseLost | SdkError | Schema.SchemaError, R | Native>
+  ): Effect.Effect<
+    A,
+    E | LeaseLost | SdkError | StorageSchemaMismatch | Schema.SchemaError,
+    R | Native
+  >
 }
 
 export interface Options<I, E, R> {
@@ -152,7 +156,7 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
   const get = (id: string) =>
     Effect.gen(function* () {
       yield* checkId(id)
-      const row = yield* rows.get(id, true)
+      const row = yield* rows.getForUpdate(id)
       if (row && !matches(row, id))
         return yield* Effect.fail({ _tag: "InvalidWorkflowRecord", id } as const)
       return row

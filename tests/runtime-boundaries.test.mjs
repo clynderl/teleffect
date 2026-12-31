@@ -140,3 +140,64 @@ test("only deliberate endpoint refusals are exposed and each invocation cleans u
   await assert.rejects(call(5, 8), { code: "BAD_INPUT" })
   assert.deepEqual(closed.sort(), [1, 2, 3, 4])
 })
+
+test("opt-in input rejection uses the same finite message list locally and in a compiled endpoint", async (t) => {
+  const root = await mkdtemp("examples/playground/.teleffect-test-")
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(root + "/src/endpoints", { recursive: true })
+  await writeFile(root + "/src/schema.ts", "export {}")
+  const messages = { LIMIT: "Too many entries" }
+  function classify(value) {
+    if (value.action === "throw") throw Error("private")
+    return value.action
+  }
+  const spec = contract("save", Schema.Struct({ id: Schema.Int }), Schema.Int, {
+    inputErrors: { messages, classify },
+  })
+  await writeFile(
+    root + "/src/endpoints/save.ts",
+    `
+    import * as Effect from "effect/Effect"
+    import * as Schema from "effect/Schema"
+    import { endpoint } from "@teleffect/runtime/native"
+    import { contract } from "@teleffect/rpc"
+    const spec = contract("save", Schema.Struct({ id: Schema.Int }), Schema.Int, {
+      inputErrors: { messages: ${JSON.stringify(messages)}, classify: ${classify.toString()} },
+    })
+    export default endpoint(spec, ({id}) => Effect.succeed(id))
+  `,
+  )
+  messages.LIMIT = "private"
+  const { sources } = await compile(root)
+  class EndpointError extends Error {
+    constructor(message, parameters) {
+      super(message)
+      this.code = parameters.code
+    }
+  }
+  const { invoke } = sandbox(sources, { sdk: { EndpointError } })
+  let requests = 0
+  const call = client({ call: () => requests++ })
+  const remote = (input) => invoke("endpoints/save", input, { initData: { user: { id: 1 } } })
+  for (const action of ["LIMIT", "private", "toString", "throw"]) {
+    const input = { action }
+    const expected =
+      action === "LIMIT"
+        ? { code: action, message: "Too many entries" }
+        : { code: "BAD_INPUT", message: "Invalid input" }
+    await assert.rejects(Effect.runPromise(call(spec, input)), {
+      ...expected,
+      _tag: "EndpointError",
+    })
+    await assert.rejects(remote(input), expected)
+  }
+  assert.equal(requests, 0)
+  assert.equal(await remote({ id: 7 }), 7)
+  assert.throws(
+    () =>
+      contract("bad", Schema.Unknown, Schema.Int, {
+        inputErrors: { messages: { "not a code": "oops" }, classify },
+      }),
+    /Invalid public/,
+  )
+})

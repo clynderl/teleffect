@@ -6,6 +6,32 @@ useSeoMeta({ title: "Changelog", description: "Changes to the Teleffect framewor
     <div class="eyebrow">PROJECT</div>
     <h1>Changelog</h1>
     <div class="prose">
+      <h2>v0.3.0</h2>
+      <p>
+        <a href="https://github.com/clynderl/teleffect/releases/tag/v0.3.0">GitHub Release</a> ·
+        December 31, 2026
+      </p>
+      <p>
+        Install <a href="https://www.npmjs.com/package/teleffect/v/0.3.0">teleffect@0.3.0</a> and,
+        for Nuxt,
+        <a href="https://www.npmjs.com/package/teleffect-nuxt/v/0.3.0">teleffect-nuxt@0.3.0</a>.
+      </p>
+      <ul>
+        <li>
+          Check for fields a codec would discard with
+          <NuxtLink to="/docs/storage">getForUpdate</NuxtLink>. A conflicting row that cannot
+          round-trip now fails with <code>StorageSchemaMismatch</code>.
+        </li>
+        <li>
+          Share public validation codes across a
+          <NuxtLink to="/docs/rpc">Mini App and its endpoint</NuxtLink>. Bound the wait for a bridge
+          callback in Vue, React and Nuxt.
+        </li>
+        <li>
+          Move the <NuxtLink to="/docs/testing">sandbox clock</NuxtLink> and KV expiry together.
+          Exercise exact 64-bit counters in local tests.
+        </li>
+      </ul>
       <h2>v0.2.0</h2>
       <p>
         <a href="https://github.com/clynderl/teleffect/releases/tag/v0.2.0">GitHub Release</a> ·

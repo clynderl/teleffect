@@ -1,6 +1,6 @@
 # Compiling for Telegram
 
-Teleffect 0.2.0 uses [Rolldown](https://rolldown.rs/) to compile TypeScript into native Telegram Serverless modules.
+Teleffect 0.3.0 uses [Rolldown](https://rolldown.rs/) to compile TypeScript into native Telegram Serverless modules.
 
 ## Project layout
 

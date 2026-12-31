@@ -1,11 +1,33 @@
 import vm from "node:vm"
 import { posix } from "node:path"
+import type { ClockOptions } from "./storage.js"
+
+export type SandboxOptions = ClockOptions
+
+// Runs inside the VM, so instances, prototypes and errors belong to its realm.
+// The proxy keeps statics, instanceof and subclassing, and fills in only the current time.
+const installClock = `(function (nowMs) {
+  const Native = Date
+  const read = () => new Native(nowMs()).getTime()
+  const Clocked = new Proxy(Native, {
+    apply: () => new Native(read()).toString(),
+    construct: (target, args, newTarget) =>
+      Reflect.construct(target, args.length ? args : [read()], newTarget),
+  })
+  Native.now = { now() { return read() } }.now
+  Native.prototype.constructor = Clocked
+  Object.defineProperty(globalThis, "Date", {
+    value: Clocked, writable: true, enumerable: false, configurable: true,
+  })
+})`
 
 export function sandbox(
   sources: Record<string, string>,
   sdk: Record<string, Record<string, unknown>> = {},
+  { nowMs }: SandboxOptions = {},
 ) {
   const context = vm.createContext({ console, TextEncoder, TextDecoder, crypto })
+  if (nowMs) vm.runInContext(installClock, context)(nowMs)
   const modules = new Map<string, vm.Module>()
   for (const [id, values] of Object.entries(sdk)) {
     modules.set(

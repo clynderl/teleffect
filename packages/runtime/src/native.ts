@@ -2,7 +2,7 @@ import * as host from "sdk"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { User, Update } from "@grammyjs/types"
-import { assertJson, payload, type Contract } from "@teleffect/rpc"
+import { assertJson, inputError, payload, type Contract } from "@teleffect/rpc"
 import {
   live,
   AuthUser,
@@ -49,7 +49,10 @@ export function endpoint<I, O, E>(
         Effect.catch(() => refuse("BAD_INPUT", "Invalid input")),
       )
       const data = yield* Schema.decodeUnknownEffect(spec.input)(body).pipe(
-        Effect.catch(() => refuse("BAD_INPUT", "Invalid input")),
+        Effect.catch(() => {
+          const { code, message } = inputError(spec.inputErrors, body)
+          return refuse(code, message)
+        }),
       )
       const result = yield* fn(data)
       const encoded = yield* Schema.encodeEffect(spec.output)(result)

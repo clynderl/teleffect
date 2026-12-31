@@ -39,7 +39,7 @@ const features = [
     <section class="wrap hero">
       <div class="intro">
         <NuxtLink to="/changelog" class="release"
-          ><span class="beacon"></span>v0.2.0 <i /> What’s new <ChevronRight :size="14"
+          ><span class="beacon"></span>v0.3.0 <i /> What’s new <ChevronRight :size="14"
         /></NuxtLink>
         <h1>Telegram bots,<br />built with <em>Effect.</em></h1>
         <p>

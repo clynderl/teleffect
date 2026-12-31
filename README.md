@@ -21,11 +21,15 @@ A bot can acknowledge a command now, schedule a reminder for later and show a pr
 
 **Start here** · [Build a reminder bot](#build-a-reminder-bot) · [Test it locally](#test-it-locally) · [Add a Mini App](#add-a-mini-app) · [Deploy](#deploy-to-a-test-bot) · [Runtime limits](#runtime-limits) · [Contribute](#develop-teleffect)
 
-## Teleffect 0.2.0
+## Teleffect 0.3.0
 
-[GitHub Release v0.2.0](https://github.com/clynderl/teleffect/releases/tag/v0.2.0) contains the [core package](https://www.npmjs.com/package/teleffect), the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and SHA-256 checksums. Both packages use the MIT license.
+[GitHub Release v0.3.0](https://github.com/clynderl/teleffect/releases/tag/v0.3.0) contains the [core package](https://www.npmjs.com/package/teleffect), the [Nuxt module](https://www.npmjs.com/package/teleffect-nuxt) and SHA-256 checksums. Both packages use the MIT license.
 
-Version 0.2.0 compiles server modules with [Rolldown](https://clynderl.github.io/teleffect/docs/compiler/). It adds React 19 hooks, a Nuxt 4 module, typed KV pagination, Mini App hosting rules and read-only delivery diagnostics.
+Version 0.3.0 checks stored JSON before conditional updates, supports public validation codes on shared contracts and adds optional RPC deadlines for Mini Apps. Tests can share one clock between sandboxed workers and KV. Large counters retain exact 64-bit values in memory.
+
+- Use [getForUpdate](https://clynderl.github.io/teleffect/docs/storage/) to catch incompatible records before starting an edit. Handle `StorageSchemaMismatch` separately from concurrent edits.
+- Configure [timeoutMs and inputErrors](https://clynderl.github.io/teleffect/docs/rpc/) on the client and contract. A timeout leaves the server outcome unknown.
+- Advance [a shared test clock](https://clynderl.github.io/teleffect/docs/testing/) without waiting for a real deadline.
 
 | Mini App                                                                 | Integration                                                                                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,12 +46,12 @@ mkdir reminder-bot
 cd reminder-bot
 npm init -y
 npm pkg set type=module
-npm install teleffect@0.2.0 effect@4.2.3
+npm install teleffect@0.3.0 effect@4.2.3
 npm install -D typescript@7.1.2
 mkdir -p src/handlers src/tasks
 ```
 
-With pnpm 12, use `pnpm add teleffect@0.2.0 effect@4.2.3`, then `pnpm add -D typescript@7.1.2`. The [installation guide](https://clynderl.github.io/teleffect/docs/installation/) also covers building a local archive from source.
+With pnpm 12, use `pnpm add teleffect@0.3.0 effect@4.2.3`, then `pnpm add -D typescript@7.1.2`. The [installation guide](https://clynderl.github.io/teleffect/docs/installation/) also covers building a local archive from source.
 
 ### Configure the server project
 

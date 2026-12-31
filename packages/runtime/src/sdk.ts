@@ -101,11 +101,45 @@ function validate(value: unknown) {
     throw Error("Expected non-null storage value up to 64 KiB")
   return value
 }
+/** The codec cannot reproduce the stored JSON. Retrying the same edit cannot fix this. */
+export interface StorageSchemaMismatch {
+  readonly _tag: "StorageSchemaMismatch"
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  )
+}
+
 type Kind = "kv" | "cache"
 function baseStore<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unknown>) {
   const encode = Schema.encodeEffect(schema)
   const decode = (value: unknown) =>
     value === null ? Effect.succeed(null) : Schema.decodeUnknownEffect(schema)(value)
+  // Compare wire values, including nested fields that a Struct may strip on decode.
+  const checked = (raw: unknown) =>
+    Effect.gen(function* () {
+      if (raw === null) return null
+      const value = yield* Schema.decodeUnknownEffect(schema)(raw)
+      const roundTrip = yield* encode(value)
+      if (value === null || !sameJson(raw, roundTrip))
+        return yield* Effect.fail<StorageSchemaMismatch>({ _tag: "StorageSchemaMismatch" })
+      return value
+    })
+  const read = (key: string, consistent: boolean) =>
+    request(kind + ".get", (sdk) =>
+      sdk[kind].get(keyOf(namespace, key), kind === "kv" ? { consistent } : {}),
+    )
   const write =
     <M extends "set" | "add" | "replace">(method: M) =>
     (key: string, data: A, ttl?: number) =>
@@ -119,14 +153,16 @@ function baseStore<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unk
         ),
       )
   return {
-    get: (key: string, consistent = false) =>
-      request(kind + ".get", (sdk) =>
-        sdk[kind].get(keyOf(namespace, key), kind === "kv" ? { consistent } : {}),
-      ).pipe(Effect.flatMap(decode)),
-    getMany: (keys: string[]) =>
+    get: (key: string, consistent = false) => read(key, consistent).pipe(Effect.flatMap(decode)),
+    /** One strong KV read. Fail before a write if encoding would lose data. */
+    getForUpdate: (key: string) => read(key, true).pipe(Effect.flatMap(checked)),
+    getMany: (keys: string[], consistent = false) =>
       request(kind + ".getMany", (sdk) => {
         if (keys.length > 100) throw Error("Too many keys")
-        return sdk[kind].getMany(keys.map((k) => keyOf(namespace, k)))
+        return sdk[kind].getMany(
+          keys.map((k) => keyOf(namespace, k)),
+          kind === "kv" ? { consistent } : {},
+        )
       }).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decode))),
     set: write("set"),
     add: write("add"),
@@ -145,7 +181,10 @@ function baseStore<A>(kind: Kind, namespace: string, schema: Schema.Codec<A, unk
             options(ttl),
           ),
         )
-        return { ok: result.ok, value: yield* decode(result.value) }
+        return {
+          ok: result.ok,
+          value: yield* result.ok ? decode(result.value) : checked(result.value),
+        }
       }),
   }
 }

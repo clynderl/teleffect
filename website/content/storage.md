@@ -79,6 +79,14 @@ export const claim = (jobId: string) => jobs.compareAndSwap(jobId, "queued", "ru
 
 Continue only when the returned `ok` is true. On a mismatch, `value` gives the observed state. The claim covers one key. If a worker dies after claiming a job, a plain `running` marker can strand it forever. For recovery, record a lease deadline and check ownership before completion. See [durable workflows](/docs/workflow).
 
+## Check a record before editing
+
+Use `yield* jobs.getForUpdate(jobId)` to read the latest KV value and check that encoding the decoded value reproduces the stored JSON. This costs one read. Missing keys return `null`. Object key order does not matter. Array order, unknown nested fields and normalized strings do matter. The same check is available for cache without a consistency guarantee.
+
+For example, an old deployment may read a record with an extra field. Its schema accepts the record but drops that field. A checked read fails with `StorageSchemaMismatch` before the app can write a partial replacement. Use a compatible schema or an explicit migration. An actual decoding error remains a Schema error.
+
+Use the unmodified read result as the expected value of `compareAndSwap`. The read does not lock the key. A competing write still returns `ok: false` when the observed record round-trips. If the competing record loses information during decoding and encoding, the conditional operation now fails with `StorageSchemaMismatch`. Handle that failure separately from retryable conflicts, including in workflow steps. Plain `get` keeps its original decoding behavior.
+
 ## Page through KV
 
 Use `list` for keys or `entries` for keys with decoded values. The example reads one page of decoded values. A stored key such as `orders:open:7` appears as `open:7` in the result.

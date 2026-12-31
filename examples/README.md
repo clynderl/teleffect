@@ -1,6 +1,6 @@
 # Teleffect examples
 
-These projects use the Teleffect 0.2.0 workspace packages. The examples compile with Rolldown and run in a local VM with mock Telegram services.
+These projects use the Teleffect 0.3.0 workspace packages. The examples compile with Rolldown and run in a local VM with mock Telegram services.
 
 | Example                           | Try it                                      | What to inspect                                                          |
 | --------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |

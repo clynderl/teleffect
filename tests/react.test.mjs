@@ -235,3 +235,20 @@ test("missing or throwing transport and bad inputs are reported without dispatch
   assert.equal(view.state.error._tag, "SchemaError")
   assert.equal(calls.length, 0)
 })
+
+test("React mutations stop waiting on timeout and ignore late responses", async (t) => {
+  const { calls, transport } = mock()
+  const view = await mount(t, () => useTelegramMutation(Profile, { timeoutMs: 10 }), {}, transport)
+  await act(async () => {
+    const result = await view.state.mutate({ id: 1 })
+    assert.deepEqual(result, {
+      ok: false,
+      error: { _tag: "RpcTimeout", name: "profile", timeoutMs: 10 },
+    })
+  })
+  assert.equal(view.state.error._tag, "RpcTimeout")
+  assert.equal(view.state.isPending, false)
+  await act(async () => calls[0].done(null, "late"))
+  assert.equal(view.state.data, undefined)
+  assert.equal(calls.length, 1)
+})

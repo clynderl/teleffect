@@ -1,7 +1,16 @@
+import * as Clock from "effect/Clock"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 
+export interface InputErrors {
+  /** Static public messages. The classifier can only select one of these codes. */
+  readonly messages: Readonly<Record<string, string>>
+  readonly classify: (input: unknown) => string
+}
+
 export interface Contract<I, O> {
+  readonly inputErrors?: InputErrors
   readonly name: string
   readonly input: Schema.Codec<I, unknown>
   readonly output: Schema.Codec<O, unknown>
@@ -11,10 +20,32 @@ export function contract<I, O>(
   name: string,
   input: Schema.Codec<I, unknown>,
   output: Schema.Codec<O, unknown>,
+  options: { readonly inputErrors?: InputErrors } = {},
 ): Contract<I, O> {
   if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
     throw new Error("Invalid endpoint or task name")
-  return Object.freeze({ name, input, output })
+  if (!options.inputErrors) return Object.freeze({ name, input, output })
+  const messages = Object.freeze({ ...options.inputErrors.messages })
+  for (const [code, message] of Object.entries(messages)) {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(code) || typeof message !== "string" || !message)
+      throw new Error("Invalid public input error")
+  }
+  const inputErrors = Object.freeze({ messages, classify: options.inputErrors.classify })
+  return Object.freeze({ name, input, output, inputErrors })
+}
+
+/** Never expose schema issues, input values or an exception from a classifier. */
+export function inputError(policy: InputErrors | undefined, value: unknown) {
+  if (policy) {
+    try {
+      const code = policy.classify(value)
+      if (typeof code === "string" && Object.hasOwn(policy.messages, code))
+        return { code, message: policy.messages[code]! }
+    } catch {
+      // Unknown input shapes also get the generic rejection.
+    }
+  }
+  return { code: "BAD_INPUT", message: "Invalid input" }
 }
 
 export function assertJson(value: unknown, stack = new Set<object>()): void {
@@ -77,6 +108,17 @@ export const encodePayload = <I>(schema: Schema.Codec<I, unknown>, input: NoInfe
     ),
   )
 
+function encodeInput<I, O>(spec: Contract<I, O>, input: NoInfer<I>) {
+  const encoded = encodePayload(spec.input, input)
+  if (!spec.inputErrors) return encoded
+  return encoded.pipe(
+    Effect.mapError(() => {
+      const { code, message } = inputError(spec.inputErrors, input)
+      return { _tag: "EndpointError", code, message, parameters: { code } } as const
+    }),
+  )
+}
+
 export interface Transport {
   call(
     name: string,
@@ -88,12 +130,32 @@ export interface Transport {
   ): void
 }
 
+export interface ClientOptions {
+  /** Maximum time in milliseconds to wait for a bridge response. Omit to wait indefinitely. */
+  readonly timeoutMs?: number
+}
+
+/** The transport did not respond before the deadline. The server may have committed the request. */
+export interface RpcTimeout {
+  readonly _tag: "RpcTimeout"
+  readonly name: string
+  readonly timeoutMs: number
+}
+
 export const client =
-  (transport: Transport) =>
+  (transport: Transport, { timeoutMs }: ClientOptions = {}) =>
   <I, O>(spec: Contract<I, O>, input: NoInfer<I>) =>
     Effect.gen(function* () {
-      const body = yield* encodePayload(spec.input, input)
-      const response = yield* Effect.tryPromise({
+      const body = yield* encodeInput(spec, input)
+      if (
+        timeoutMs !== undefined &&
+        (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647)
+      )
+        return yield* Effect.fail({
+          _tag: "TransportError",
+          cause: new RangeError("timeoutMs must be an integer from 1 to 2147483647"),
+        } as const)
+      const request = Effect.tryPromise({
         try: () =>
           new Promise<unknown>((resolve, reject) =>
             transport.call(spec.name, body, (error, result) =>
@@ -118,6 +180,16 @@ export const client =
           return { _tag: "TransportError", cause } as const
         },
       })
+      // Only time the bridge. A timeout interrupts the waiter and discards any later callback.
+      const response = yield* timeoutMs === undefined
+        ? request
+        : Effect.raceFirst(
+            request,
+            Effect.andThen(
+              Clock.clockWith((clock) => clock.sleep(Duration.millis(timeoutMs))),
+              Effect.fail<RpcTimeout>({ _tag: "RpcTimeout", name: spec.name, timeoutMs }),
+            ),
+          )
       yield* Effect.try({
         try: () => assertJson(response),
         catch: (cause) => ({ _tag: "InvalidResponse", cause }) as const,
