@@ -46,4 +46,22 @@ test("Alchemy layer reconciles one reviewed batch, retains the bot and rejects d
   remote.revision++
   await assert.rejects(run(provider.read({ output })), { _tag: "DeploymentError" })
   assert.equal(writes, 1)
+  remote.revision--
+  const next = { ...artifact, hash: "next" }
+  next.entries = ["tasks/other"]
+  next.sources = { "schema.js": "export {}", "tasks/other.js": "export default ()=>1" }
+  const update = await Effect.runPromise(
+    Deployment.Provider.pipe(
+      Effect.provide(providers(manager, next)),
+      Effect.provideService(Stage, "dev"),
+    ),
+  )
+  const removal = {
+    appId: manager.appId,
+    artifact: next.hash,
+    review: (await plan(manager, "dev", next, output)).review,
+  }
+  await assert.rejects(run(update.diff({ news: removal, output })), { message: /allowRemovals/ })
+  const allowed = { news: { ...removal, allowRemovals: true }, output }
+  assert.equal((await run(update.diff(allowed))).action, "update")
 })

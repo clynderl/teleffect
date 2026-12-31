@@ -7,6 +7,7 @@ import {
   live,
   AuthUser,
   refuse,
+  isPublicError,
   type InvocationInfo,
   type Services,
   type Native,
@@ -40,8 +41,8 @@ export function endpoint<I, O, E>(
   fn: (input: I) => Effect.Effect<NoInfer<O>, E, Services | User>,
 ) {
   return (input: unknown, ctx: { initData?: { user?: User } }) => {
-    const user = ctx.initData?.user
-    if (!user || !Number.isSafeInteger(user.id))
+    const user = ctx?.initData?.user
+    if (!user || !Number.isSafeInteger(user.id) || user.id <= 0)
       throw new sdk.EndpointError("Missing identity", { code: "UNAUTHORIZED" })
     const program = Effect.gen(function* () {
       const body = yield* Effect.try({ try: () => payload(input), catch: () => null }).pipe(
@@ -57,15 +58,8 @@ export function endpoint<I, O, E>(
     }).pipe(
       Effect.provideService(AuthUser, user),
       Effect.catch((e) => {
-        if (
-          e &&
-          typeof e === "object" &&
-          "_tag" in e &&
-          e._tag === "PublicError" &&
-          "code" in e &&
-          "description" in e
-        )
-          return Effect.fail(new sdk.EndpointError(String(e.description), { code: e.code }))
+        if (isPublicError(e))
+          return Effect.fail(new sdk.EndpointError(e.description, { code: e.code }))
         return Effect.die(e)
       }),
     )

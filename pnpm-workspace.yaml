@@ -1,7 +1,16 @@
 packages:
   - packages/*
   - examples/*
+  - website
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - effect@4.2.3
+  - "@fontsource-variable/geist-mono@6.0.2"
+  - "@fontsource-variable/geist@6.0.2"
+  - "@lucide/vue@1.97.0"
+# Nuxt static build tooling. Keep the affected archive and glob parsers patched.
+overrides:
+  "@mapbox/node-pre-gyp>tar": 8.2.3
+  "@vercel/nft>glob": 15.0.20
+  "readdir-glob>minimatch": 11.0.31

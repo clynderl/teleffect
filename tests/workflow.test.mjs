@@ -290,3 +290,79 @@ test("compiled workflow resumes in a new V8 isolate after a lost wake-up", async
   assert.equal((await run(queue[0].name, queue[0].input)).status, "completed")
   assert.equal((await kv.get("wf:probe:test")).output, 42)
 })
+
+test("parallel calls sharing one checkpoint run the effect once", { timeout: 2000 }, async () => {
+  const env = host()
+  let calls = 0
+  const flow = define((_, ctx) =>
+    Effect.gen(function* () {
+      const run = () =>
+        ctx.step(
+          "charge",
+          Schema.Int,
+          Effect.gen(function* () {
+            yield* Effect.yieldNow
+            return ++calls
+          }),
+        )
+      return complete(yield* Effect.all([run(), run(), run()], { concurrency: 3 }))
+    }),
+  )
+  await env.run(flow.start("a", { n: 1 }))
+  assert.deepEqual(await env.run(flow.execute(wake)), { status: "completed" })
+  assert.equal(calls, 1)
+  assert.deepEqual((await env.run(flow.get("a"))).output, [1, 1, 1])
+})
+
+test("an expired worker refuses to begin another checkpoint", async () => {
+  const env = host()
+  let calls = 0
+  const flow = define((_, ctx) =>
+    Effect.gen(function* () {
+      env.time += 11
+      yield* ctx.step(
+        "late",
+        Schema.Int,
+        Effect.sync(() => ++calls),
+      )
+      return complete()
+    }),
+  )
+  await env.run(flow.start("a", { n: 1 }))
+  assert.deepEqual(await env.run(flow.execute(wake)), { status: "stale" })
+  assert.equal(calls, 0)
+})
+
+test("recovery never dispatches malformed or misplaced rows", async () => {
+  const env = host()
+  const flow = define(done)
+  await env.run(flow.start("a", { n: 1 }))
+  env.queue.length = 0
+  const row = await env.run(flow.get("a"))
+  await env.sdk.kv.set("wf:report:a", { ...row, id: "b" })
+  await env.sdk.kv.set("wf:report:c", { ...row, id: "c", status: "running", lease: null })
+  await env.sdk.kv.set("wf:report:d", { ...row, id: "d", attempts: -1 })
+  await assert.rejects(env.run(flow.execute(wake)), { _tag: "InvalidWorkflowRecord" })
+  assert.deepEqual(await env.run(flow.recover()), {
+    scanned: 3,
+    enqueued: 0,
+    failed: 0,
+    invalid: 3,
+    more: false,
+  })
+  assert.deepEqual(env.queue, [])
+})
+
+test("a nested checkpoint cannot wait on its own lock", { timeout: 2000 }, async () => {
+  const env = host()
+  const flow = define(
+    (_, ctx) =>
+      Effect.gen(function* () {
+        yield* ctx.step("loop", Schema.Int, ctx.step("loop", Schema.Int, Effect.succeed(1)))
+        return complete()
+      }),
+    { maxAttempts: 1 },
+  )
+  await env.run(flow.start("a", { n: 1 }))
+  assert.deepEqual(await env.run(flow.execute(wake)), { status: "failed" })
+})

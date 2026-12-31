@@ -3,6 +3,7 @@ import type { Artifact, Schedule } from "@teleffect/compiler"
 
 import {
   compareStatic,
+  staticContent,
   uploadStatic,
   type StaticState,
   type Prepare,
@@ -37,6 +38,25 @@ export interface Ownership {
   artifact: string
   remoteHash: string
 }
+// Written before a deploy request so an interrupted or unverified deploy can be recovered.
+// It holds digests only, never module bodies or credentials.
+export interface Pending {
+  version: 1
+  appId: string
+  stage: string
+  revision: number
+  artifact: string
+  before: string
+  expected: {
+    modules: string
+    schedules: string
+    static: { hash: string | false; content: string } | { unchanged: string }
+  }
+}
+// The server refused the request, so nothing was applied.
+export class DeployRejected extends Error {
+  override name = "DeployRejected"
+}
 
 function hash(data: unknown) {
   return createHash("sha256")
@@ -58,7 +78,12 @@ function normalize(schedules: Schedules) {
   return Object.fromEntries(
     Object.entries(schedules).map(([name, s]) => [
       name,
-      { input: {}, enabled: true, ...s, cron: s.cron.trim().replace(/\s+/g, " ") },
+      {
+        ...s,
+        input: s.input ?? {},
+        enabled: s.enabled ?? true,
+        cron: s.cron.trim().replace(/\s+/g, " "),
+      },
     ]),
   )
 }
@@ -70,7 +95,11 @@ function fingerprint(remote: Snapshot) {
   if (
     !object(remote.canonical_modules) ||
     Object.values(remote.canonical_modules).some((v) => typeof v !== "string") ||
-    (remote.schedules !== undefined && !object(remote.schedules))
+    (remote.schedules !== undefined &&
+      (!object(remote.schedules) ||
+        Object.values(remote.schedules).some(
+          (s) => !object(s) || typeof s.task !== "string" || typeof s.cron !== "string",
+        )))
   )
     throw Error("Incomplete remote snapshot")
   return hash({
@@ -80,6 +109,86 @@ function fingerprint(remote: Snapshot) {
   })
 }
 
+const digest = (x: unknown) => typeof x === "string" && /^[a-f0-9]{64}$/.test(x)
+const appPattern = /^app\d+$/
+const stagePattern = /^\w[-\w]*$/
+function identity(x: Record<string, unknown>) {
+  return (
+    typeof x.appId === "string" &&
+    appPattern.test(x.appId) &&
+    typeof x.stage === "string" &&
+    stagePattern.test(x.stage) &&
+    Number.isSafeInteger(x.revision) &&
+    Number(x.revision) >= 0 &&
+    typeof x.artifact === "string"
+  )
+}
+export function decodeOwnership(value: unknown): Ownership {
+  const x = value as Record<string, unknown>
+  if (!object(value) || !identity(x) || !digest(x.remoteHash))
+    throw Error("Invalid ownership state. Restore it from backup")
+  return value as Ownership
+}
+export function decodePending(value: unknown): Pending {
+  const x = value as Record<string, any>
+  const site = x?.expected?.static
+  if (
+    !object(value) ||
+    x.version !== 1 ||
+    !identity(x) ||
+    !digest(x.before) ||
+    !object(x.expected) ||
+    !digest(x.expected.modules) ||
+    !digest(x.expected.schedules) ||
+    !object(site) ||
+    !(
+      digest(site.unchanged) ||
+      (digest(site.content) &&
+        (site.hash === false || (typeof site.hash === "string" && site.hash !== "")))
+    )
+  )
+    throw Error("Invalid pending deployment state")
+  return value as Pending
+}
+
+const staticHash = (remote: Snapshot) => hash({ static: remote.static })
+function matches(remote: Snapshot, { revision, expected }: Pending) {
+  fingerprint(remote)
+  const site = expected.static
+  return (
+    remote.revision > revision &&
+    hash(remote.canonical_modules) === expected.modules &&
+    hash(normalize(remote.schedules ?? {})) === expected.schedules &&
+    ("unchanged" in site
+      ? staticHash(remote) === site.unchanged
+      : (remote.static?.hash ?? false) === site.hash &&
+        hash(staticContent(remote.static)) === site.content)
+  )
+}
+function ownership(pending: Pending, remote: Snapshot): Ownership {
+  return {
+    appId: pending.appId,
+    stage: pending.stage,
+    revision: revision(remote.revision),
+    artifact: pending.artifact,
+    remoteHash: fingerprint(remote),
+  }
+}
+// Reads have no side effects. Deploys are never retried.
+async function settle(manager: Manager, minimum: number) {
+  for (const delay of [200, 1000, 0]) {
+    try {
+      const remote = await manager.read()
+      if (remote.revision >= minimum || !delay) return remote
+    } catch (e) {
+      // Never let a failed read look like a rejected deploy.
+      if (!delay) throw Error("Post-deploy read failed. " + (e as Error).message, { cause: e })
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay))
+  }
+  throw Error("Unreachable")
+}
+
 function prepare(
   appId: string,
   stage: string,
@@ -87,13 +196,15 @@ function prepare(
   remote: Snapshot,
   owned?: Ownership,
 ) {
-  if (!/^app\d+$/.test(appId) || !/^[-\w]+$/.test(stage)) throw Error("Invalid app or stage")
+  if (!appPattern.test(appId) || !stagePattern.test(stage)) throw Error("Invalid app or stage")
   const current = revision(remote.revision)
   const observed = fingerprint(remote)
   const before = remote.canonical_modules
   const existing = remote.schedules ?? {}
-  if (owned) {
-    if (owned.stage !== stage || owned.appId !== appId) throw Error("App belongs to another stage")
+  if (owned !== undefined) {
+    decodeOwnership(owned)
+    if (owned.appId !== appId) throw Error("Ownership belongs to another app")
+    if (owned.stage !== stage) throw Error("App belongs to another stage")
     if (owned.revision !== current || owned.remoteHash !== observed)
       throw Error("Remote drift. Review the bot before continuing")
   } else if (Object.keys(before).length || Object.keys(existing).length || remote.static) {
@@ -156,9 +267,27 @@ function prepare(
   return {
     plan: { ...summary, review },
     batch,
-    expected: { ...remote, canonical_modules: sources, schedules: desired },
+    pending: {
+      version: 1,
+      appId,
+      stage,
+      revision: current,
+      artifact: artifact.hash,
+      before: observed,
+      expected: {
+        modules: hash(sources),
+        schedules: hash(next),
+        static: { unchanged: staticHash(remote) },
+      },
+    } satisfies Pending as Pending,
   }
 }
+export type Plan = ReturnType<typeof prepare>["plan"]
+export const removes = (plan: Plan) =>
+  plan.removed.length > 0 ||
+  plan.scheduleRemovals.length > 0 ||
+  plan.site.removals.length > 0 ||
+  plan.site.remove
 
 export async function plan(manager: Manager, stage: string, artifact: Artifact, owned?: Ownership) {
   return prepare(manager.appId, stage, artifact, await manager.read(), owned).plan
@@ -170,8 +299,10 @@ export async function apply(
   owned: Ownership | undefined,
   review: string,
   allowRemovals = false,
+  // Persist the record durably before resolving. Pass it to recover if apply then fails.
+  onPending?: (pending: Pending) => Promise<void>,
 ): Promise<Ownership> {
-  const { plan, batch, expected } = prepare(
+  const { plan, batch, pending } = prepare(
     manager.appId,
     stage,
     artifact,
@@ -179,14 +310,7 @@ export async function apply(
     owned,
   )
   if (review !== plan.review) throw Error("Plan changed. Review again")
-  if (
-    !allowRemovals &&
-    (plan.removed.length ||
-      plan.scheduleRemovals.length ||
-      plan.site.removals.length ||
-      plan.site.remove)
-  )
-    throw Error("Explicit --allow-removals required")
+  if (!allowRemovals && removes(plan)) throw Error("Explicit --allow-removals required")
   if (plan.site.remove) batch.static = { hash: false }
   else if (plan.site.changes.length || plan.site.removals.length || plan.site.configChanged) {
     if (!artifact.site || !manager.prepare || !manager.upload)
@@ -197,48 +321,76 @@ export async function apply(
     if (!owned) throw Error("Missing ownership")
     return { ...owned, artifact: plan.artifact }
   }
-  const result = await manager.deploy(batch)
-  const deployed = revision(result.revision)
-  const after = await manager.read()
-  if (batch.static) {
-    const site = compareStatic(artifact, after.static)
-    if (
-      (after.static?.hash ?? false) !== batch.static.hash ||
-      site.changes.length ||
-      site.removals.length ||
-      site.configChanged
-    )
-      throw Error("Static verification failed")
-    expected.static = after.static
+  if (batch.static)
+    pending.expected.static = {
+      hash: batch.static.hash,
+      content: hash(
+        staticContent(
+          batch.static.hash === false
+            ? null
+            : { manifest: artifact.site!.manifest, config: artifact.site!.config },
+        ),
+      ),
+    }
+  await onPending?.(pending)
+  let deployed: number
+  try {
+    deployed = revision((await manager.deploy(batch)).revision)
+  } catch (e) {
+    if (e instanceof DeployRejected) throw e
+    // A lost response does not mean a failed deploy. Accept only the exact reviewed result.
+    const recovered = await recover(manager, stage, pending).catch(() => undefined)
+    if (recovered) return recovered
+    throw e
   }
-  if (
-    deployed <= plan.revision ||
-    after.revision !== deployed ||
-    fingerprint(after) !== fingerprint(expected)
-  )
+  const after = await settle(manager, deployed)
+  if (deployed <= plan.revision || after.revision !== deployed || !matches(after, pending))
     throw Error("Post-deploy verification failed. Inspect the bot before retrying")
-  return {
-    appId: plan.appId,
-    stage,
-    revision: deployed,
-    artifact: plan.artifact,
-    remoteHash: fingerprint(after),
-  }
+  return ownership(pending, after)
+}
+
+/**
+ * Settle an interrupted deploy by reading the bot. Returns the new ownership when the exact
+ * reviewed result is live, or undefined when the bot is still in its previous state.
+ */
+export async function recover(
+  manager: Manager,
+  stage: string,
+  pending: Pending,
+): Promise<Ownership | undefined> {
+  decodePending(pending)
+  if (pending.appId !== manager.appId) throw Error("Pending deployment belongs to another app")
+  if (pending.stage !== stage) throw Error("Pending deployment belongs to another stage")
+  const remote = await manager.read()
+  if (matches(remote, pending)) return ownership(pending, remote)
+  if (remote.revision === pending.revision && fingerprint(remote) === pending.before) return
+  throw Error("Bot matches neither the previous nor the reviewed state. Inspect it manually")
 }
 
 // Wire contract observed in @tgcloud/cli 0.3.0. Isolate it from runtime code.
 export function decodeSnapshot(snapshot: Snapshot): Snapshot {
-  // Telegram represents an empty module map as [] on a fresh bot.
-  const raw = snapshot.canonical_modules
-  const remote =
-    Array.isArray(raw) && raw.length === 0 ? { ...snapshot, canonical_modules: {} } : snapshot
+  if (!object(snapshot)) throw Error("Incomplete remote snapshot")
+  // Telegram represents an empty module map as [] on a fresh bot. Treat other empty maps alike.
+  const map = <T>(raw: T) => (Array.isArray(raw) && raw.length === 0 ? ({} as T) : raw)
+  const remote = { ...snapshot, canonical_modules: map(snapshot.canonical_modules) }
+  if (snapshot.schedules !== undefined) {
+    remote.schedules = map(snapshot.schedules)
+    if (object(remote.schedules))
+      remote.schedules = Object.fromEntries(
+        Object.entries(remote.schedules).map(([name, s]) => [
+          name,
+          object(s) && Array.isArray(s.input) ? { ...s, input: map(s.input) } : s,
+        ]),
+      )
+  }
   revision(remote.revision)
   fingerprint(remote)
   return remote
 }
 export function telegram(token: string): Manager {
+  // A strict alphabet also keeps fetch from quoting the token in a header error.
+  if (!/^app\d+:[\w-]+$/.test(token)) throw Error("Invalid CLI token format")
   const appId = token.split(":")[0]!
-  if (!/^app\d+:[^:\s]+$/.test(token)) throw Error("Invalid CLI token format")
   async function call<T>(operation: string, body?: object, bytes?: Buffer): Promise<T> {
     const response = await fetch("https://cloud.telegram.org/" + appId + "/manage/" + operation, {
       method: bytes ? "PUT" : body ? "POST" : "GET",
@@ -247,15 +399,23 @@ export function telegram(token: string): Manager {
         Authorization: "Bearer " + token,
         "Content-Type": bytes ? "application/octet-stream" : "application/json",
       },
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(bytes ? 120000 : 30000),
       body: bytes ? new Uint8Array(bytes) : body ? JSON.stringify(body) : undefined,
     })
-    if (!response.ok)
-      throw Error(
-        "Telegram " + operation + " failed (HTTP " + response.status + "). No automatic retry",
-      )
-    const data = (await response.json()) as { ok?: boolean; result?: T }
-    if (data.ok !== true || (!bytes && !data.result)) throw Error("Invalid Telegram response")
+    const data = (await response.json().catch(() => undefined)) as
+      | { ok?: boolean; result?: T; error_type?: unknown }
+      | undefined
+    if (!response.ok || data?.ok === false) {
+      // Report only the machine-readable code. Descriptions can quote module sources.
+      const type = data?.error_type
+      const code = typeof type === "string" && /^[A-Z0-9_]{1,64}$/.test(type) ? ", " + type : ""
+      const message = `Telegram ${operation.split("?")[0]} failed (HTTP ${response.status}${code}). No automatic retry`
+      const { status } = response
+      throw operation === "deploy" && status >= 400 && status < 500 && status !== 408
+        ? new DeployRejected(message)
+        : Error(message)
+    }
+    if (data?.ok !== true || (!bytes && !data.result)) throw Error("Invalid Telegram response")
     return data.result as T
   }
   return {

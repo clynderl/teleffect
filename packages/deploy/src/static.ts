@@ -8,6 +8,18 @@ export interface StaticState {
   config: Record<string, unknown>
 }
 
+const defaults = { spa: false, headers: [], immutable: [], redirects: [] }
+// The parts of a static version that Teleffect reviews, independent of server metadata.
+export function staticContent(site?: Pick<StaticState, "manifest" | "config"> | null) {
+  if (!site) return null
+  return {
+    files: Object.fromEntries(
+      Object.entries(site.manifest ?? {}).map(([path, e]) => [path, e.hash]),
+    ),
+    config: { ...defaults, ...site.config },
+  }
+}
+
 export function compareStatic(artifact: Artifact, remote?: StaticState | null) {
   const site = artifact.site
   const prior = remote?.manifest ?? {}
@@ -25,10 +37,7 @@ export function compareStatic(artifact: Artifact, remote?: StaticState | null) {
   }
   const configChanged =
     !!site &&
-    !isDeepStrictEqual(
-      { spa: false, headers: [], immutable: [], redirects: [], ...remote?.config },
-      { ...site.config, headers: [], immutable: [], redirects: [] },
-    )
+    !isDeepStrictEqual({ ...defaults, ...remote?.config }, { ...defaults, ...site.config })
   const remove = artifact.config.static === false && !!remote
   return { changes: changes.sort(), removals: removals.sort(), configChanged, remove }
 }

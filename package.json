@@ -1,19 +1,26 @@
 {
-  "name": "teleffect",
-  "version": "0.0.1",
+  "name": "teleffect-workspace",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm -r run build",
-    "typecheck": "pnpm -r run typecheck",
+    "build": "pnpm -r --filter '!@teleffect/website' run build",
+    "typecheck": "pnpm -r --filter '!@teleffect/website' run typecheck",
     "test": "pnpm build && node --experimental-vm-modules --test tests/*.test.mjs",
-    "playground": "node packages/cli/dist/index.js",
+    "playground": "node scripts/playground.mjs",
     "format": "oxfmt --write .",
     "verify": "pnpm format:check && pnpm lint && pnpm test",
     "format:check": "oxfmt --check .",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix .",
-    "test:cloud": "pnpm build && node tests/cloud.mjs"
+    "test:cloud": "pnpm build && node tests/cloud.mjs",
+    "site:dev": "pnpm --filter @teleffect/runtime... run build && pnpm --filter @teleffect/website dev",
+    "site:build": "pnpm --filter @teleffect/runtime... run build && NUXT_APP_BASE_URL=/teleffect/ pnpm --filter @teleffect/website build",
+    "site:check": "pnpm --filter @teleffect/runtime... run build && pnpm --filter @teleffect/website typecheck",
+    "site:test": "pnpm --filter @teleffect/website test:e2e",
+    "pack:release": "pnpm build && node scripts/package.mjs",
+    "test:package": "pnpm pack:release && node scripts/consumer.mjs",
+    "verify:release": "pnpm verify && pnpm typecheck && pnpm test:package && pnpm site:check && pnpm site:build && pnpm site:test"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

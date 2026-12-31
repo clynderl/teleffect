@@ -1,5 +1,14 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "categories": { "correctness": "error" },
-  "ignorePatterns": ["tests/probes/**", "**/.teleffect/**", "**/dist/**"]
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    "tests/probes/**",
+    "**/.teleffect/**",
+    "**/dist/**",
+    "**/.output/**",
+    "**/.nuxt/**",
+    "**/.data/**"
+  ]
 }

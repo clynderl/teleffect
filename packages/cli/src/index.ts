@@ -1,87 +1,89 @@
 #!/usr/bin/env node
-import { deployment } from "./deployment.js"
+import { deployment, recovery } from "./deployment.js"
+import { help, parse, target } from "./args.js"
 import { spawnSync } from "node:child_process"
 import { createRequire } from "node:module"
-import { mkdtemp, rm, cp } from "node:fs/promises"
+import { mkdtemp, rm, cp, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { compile, emit } from "@teleffect/compiler"
+import { compile, emit, type Artifact } from "@teleffect/compiler"
 
-async function main() {
-  const [command, root = "examples/playground", name, input = "{}", context = "{}"] =
-    process.argv.slice(2)
-  if (!["check", "build", "run", "plan", "deploy", "migrate-preview"].includes(command ?? ""))
-    throw Error(
-      "Usage: teleffect check|build|run|plan|deploy|migrate-preview [root] [module] [input] [context]",
-    )
-  const artifact = await compile(root)
-  if (command === "check") {
-    console.log(artifact.entries, artifact.hash)
-    return
-  }
-  const out = await emit(root, artifact)
-  if (command === "build") {
-    console.log(out)
-    return
-  }
-  const token = process.env.TGCLOUD_TOKEN
-  if (
-    !token ||
-    !/^app\d+:[^:\s]+$/.test(token) ||
-    process.env.TELEFFECT_TEST_APP !== token.split(":")[0]
-  )
-    throw Error("Set TGCLOUD_TOKEN and matching TELEFFECT_TEST_APP for an isolated bot")
-  if (command === "plan" || command === "deploy") {
-    const args = process.argv.slice(4)
-    if (
-      !name ||
-      (command === "plan"
-        ? args.length !== 1
-        : !/^[a-f0-9]{64}$/.test(input) ||
-          args.length > 3 ||
-          (args.length === 3 && context !== "--allow-removals"))
-    )
-      throw Error("Usage: plan <root> <stage> or deploy <root> <stage> <review> [--allow-removals]")
-    console.log(
-      JSON.stringify(
-        await deployment(
-          root,
-          artifact,
-          token,
-          name,
-          command === "deploy" ? input : undefined,
-          context === "--allow-removals",
-        ),
-        null,
-        2,
-      ),
-    )
-    return
-  }
-  if (command === "run" && (!name || !artifact.entries.includes(name)))
-    throw Error("Expected runnable module")
+const require = createRequire(import.meta.url)
+const token = process.env.TGCLOUD_TOKEN ?? ""
+const secrets = [token, token.slice(token.indexOf(":") + 1)].filter((s) => s.length >= 8)
+const redact = (text: string) => secrets.reduce((s, x) => s.replaceAll(x, "[redacted]"), text)
+const print = (value: unknown) => console.log(JSON.stringify(value, null, 2))
+
+function refuseSecrets(artifact: Artifact) {
+  const files: [string, string | Buffer][] = [
+    ...Object.entries(artifact.sources),
+    ...(artifact.site?.files ?? []),
+    ["teleffect.json", JSON.stringify(artifact.config)],
+  ]
+  for (const [name, body] of files)
+    if (secrets.some((s) => body.includes(s))) throw Error("CLI token found in " + name)
+}
+
+async function official(out: string, args: string[]) {
   const dir = await mkdtemp(path.join(tmpdir(), "teleffect-"))
   try {
     await cp(out, dir, { recursive: true })
-    const bin = createRequire(import.meta.url).resolve("@tgcloud/cli/bin/tgcloud.js")
-    const args =
-      command === "run"
-        ? ["run", name!, input, "--ctx", context]
-        : ["migrate", "--local", "--dry-run"]
+    const bin = require.resolve("@tgcloud/cli/bin/tgcloud.js")
     const result = spawnSync(process.execPath, [bin, ...args], {
       cwd: dir,
       encoding: "utf8",
       timeout: 60000,
+      maxBuffer: 16 * 1024 * 1024,
       env: { PATH: process.env.PATH, HOME: dir, TGCLOUD_TOKEN: token, NO_COLOR: "1" },
     })
-    for (const stream of [result.stdout, result.stderr])
-      if (stream) process.stdout.write(stream.replaceAll(token, "[redacted]"))
+    process.stdout.write(redact(result.stdout ?? ""))
+    process.stderr.write(redact(result.stderr ?? ""))
+    if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
+      throw Error("tgcloud timed out after 60 seconds. The outcome is unknown")
     if (result.status !== 0) throw Error("tgcloud command failed")
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
 }
+
+async function main() {
+  const args = parse(process.argv.slice(2))
+  if (args.command === "help") {
+    console.log(help(args.topic))
+    return
+  }
+  if (args.command === "version") {
+    console.log(require("../package.json").version)
+    return
+  }
+  const { command, root } = args
+  const local = command === "check" || command === "build"
+  // Settle the target before doing any work.
+  if (!local) target(command, args.production, process.env)
+  if (command === "recover") {
+    print(await recovery(root, token, args.stage))
+    return
+  }
+  if (!(await stat(path.join(root, "src/schema.ts")).catch(() => undefined))?.isFile())
+    throw Error(`No Teleffect project at ${path.resolve(root)}. Expected src/schema.ts`)
+  const artifact = await compile(root)
+  if (command === "check") {
+    console.log(artifact.entries, artifact.hash)
+    return
+  }
+  refuseSecrets(artifact)
+  if (command === "run" && !artifact.entries.includes(args.module))
+    throw Error("Expected runnable module. Found " + artifact.entries.join(", "))
+  const out = await emit(root, artifact)
+  if (command === "build") console.log(out)
+  else if (command === "plan") print(await deployment(root, artifact, token, args.stage))
+  else if (command === "deploy")
+    print(await deployment(root, artifact, token, args.stage, args.review, args.allowRemovals))
+  else if (command === "run")
+    await official(out, ["run", args.module, args.input, "--ctx", args.context])
+  else await official(out, ["migrate", "--local", "--dry-run"])
+}
 main().catch((e) => {
-  console.error(e.message)
+  console.error(redact("teleffect: " + (e instanceof Error ? e.message : String(e))))
   process.exitCode = 1
 })

@@ -1,6 +1,6 @@
 # Vue and Nuxt
 
-@teleffect/vue wraps the @teleffect/rpc client in two Vue 3.5 composables. Contracts type the input and the data. The package is a private workspace package, so build it locally with `pnpm --filter @teleffect/vue build` (after @teleffect/rpc).
+Use `teleffect/vue` with Vue 3.5 and `teleffect/rpc` in a Mini App. The composables infer input and output types from your contracts. In this repository, the equivalent workspace packages are @teleffect/vue and @teleffect/rpc.
 
 ## Provide the transport
 

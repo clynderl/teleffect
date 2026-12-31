@@ -1,7 +1,9 @@
 import * as Clock from "effect/Clock"
+import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Schema from "effect/Schema"
+import * as Semaphore from "effect/Semaphore"
 import { contract, type Contract } from "@teleffect/rpc"
 import { enqueue } from "./index.js"
 import { request, store, type Native } from "./sdk.js"
@@ -105,6 +107,9 @@ const canonical = (value: unknown): string =>
       : v,
   )
 
+// A nested step must not wait on a checkpoint held by itself or a sibling.
+const insideStep = Context.Reference("teleffect/workflow/insideStep", { defaultValue: () => false })
+
 const now = Effect.map(Clock.currentTimeMillis, (ms) => Math.floor(ms / 1000))
 
 export function sweepContract(task: string) {
@@ -121,6 +126,7 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
     retainSeconds,
   } = options
   if (
+    typeof name !== "string" ||
     !/^[A-Za-z0-9_]{1,32}$/.test(name) ||
     !integer(version, 1, Number.MAX_SAFE_INTEGER) ||
     !integer(leaseSeconds, 1, 86400) ||
@@ -138,12 +144,23 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
   const rows = store("kv", "wf:" + name, Row)
   const cursors = store("kv", "wfc", Cursor)
 
+  const validId = (id: string) => typeof id === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(id)
   const checkId = (id: string) =>
-    /^[A-Za-z0-9_.-]{1,64}$/.test(id)
-      ? Effect.void
-      : Effect.fail({ _tag: "InvalidWorkflowId" } as const)
+    validId(id) ? Effect.void : Effect.fail({ _tag: "InvalidWorkflowId" } as const)
 
-  const get = (id: string) => Effect.andThen(checkId(id), rows.get(id, true))
+  const matches = (row: WorkflowRecord, id: string) =>
+    row.id === id &&
+    validId(id) &&
+    row.attempts >= 0 &&
+    (row.status === "running") === (row.lease !== null)
+  const get = (id: string) =>
+    Effect.gen(function* () {
+      yield* checkId(id)
+      const row = yield* rows.get(id, true)
+      if (row && !matches(row, id))
+        return yield* Effect.fail({ _tag: "InvalidWorkflowRecord", id } as const)
+      return row
+    })
 
   const isDue = (row: WorkflowRecord, time: number) =>
     (row.status === "pending" && row.dueAt <= time) ||
@@ -178,7 +195,7 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
         output: null,
       })
       if (created) return { created, enqueued: yield* wake(id) }
-      const row = yield* rows.get(id, true)
+      const row = yield* get(id)
       // `row` is null only if a finished record expired between the two calls.
       if (row === null || row.version !== version || canonical(row.input) !== canonical(encoded))
         return yield* Effect.fail({ _tag: "WorkflowConflict", id } as const)
@@ -227,25 +244,42 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
       }
       if (!(yield* rows.compareAndSwap(id, found, current)).ok) return done("busy")
 
-      // Every write after the claim is fenced by both the token and the lease deadline.
+      // Serialize this owner's KV writes. A failed CAS now always means another
+      // owner changed the row, so there is no unbounded retry loop.
+      const writes = Semaphore.makeUnsafe(1)
+      const lost: LeaseLost = { _tag: "LeaseLost", id }
+      const checkLease = Effect.gen(function* () {
+        if (current.lease?.token !== token || current.lease.until <= (yield* now))
+          return yield* Effect.fail(lost)
+      })
       const update = (change: (row: WorkflowRecord) => WorkflowRecord, ttl?: number) =>
-        Effect.gen(function* () {
-          const lost: LeaseLost = { _tag: "LeaseLost", id }
-          while (true) {
-            if (current.lease === null || current.lease.until <= (yield* now))
-              return yield* Effect.fail(lost)
+        writes.withPermit(
+          Effect.gen(function* () {
+            yield* checkLease
             const next = change(current)
             const result = yield* rows.compareAndSwap(id, current, next, ttl)
-            if (result.ok) {
-              current = next
-              return
-            }
-            // Parallel steps of this owner may race each other; anyone else is fatal.
-            if (result.value?.lease?.token !== token) return yield* Effect.fail(lost)
-            current = result.value
-          }
-        })
+            if (!result.ok) return yield* Effect.fail(lost)
+            current = next
+          }),
+        )
 
+      // Independent keys may run concurrently. Calls sharing a checkpoint key
+      // must observe an earlier call's saved result before starting work.
+      const locks = new Map<string, Semaphore.Semaphore>()
+      const checkpoint = <A, SE, SR>(key: string, body: Effect.Effect<A, SE, SR>) =>
+        Effect.gen(function* () {
+          if (!validId(key) || key === "__proto__")
+            return yield* Effect.die(new Error("Invalid checkpoint key"))
+          const lock = locks.get(key) ?? Semaphore.makeUnsafe(1)
+          locks.set(key, lock)
+          if (yield* insideStep) {
+            const result = yield* lock.withPermitsIfAvailable(1)(body)
+            if (result._tag === "None")
+              return yield* Effect.die(new Error("Nested checkpoint already running"))
+            return result.value
+          }
+          return yield* lock.withPermit(body.pipe(Effect.provideService(insideStep, true)))
+        })
       const context: StepContext = {
         id,
         attempt: current.attempts,
@@ -254,31 +288,29 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
           schema: Schema.Codec<A, unknown>,
           effect: Effect.Effect<A, SE, SR>,
         ) =>
-          Effect.gen(function* () {
-            if (!/^[A-Za-z0-9_.-]{1,64}$/.test(key) || key === "__proto__")
-              return yield* Effect.die(new Error("Invalid checkpoint key"))
-            const saved = () =>
-              Object.hasOwn(current.checkpoints, key)
-                ? Schema.decodeUnknownEffect(schema)(current.checkpoints[key])
-                : null
-            const before = saved()
-            if (before) return yield* before
-            const value = yield* effect
-            const encoded = yield* Schema.decodeUnknownEffect(Schema.Json)(
-              yield* Schema.encodeEffect(schema)(value),
-            )
-            // The first saved value wins.
-            yield* update((row) =>
-              Object.hasOwn(row.checkpoints, key)
-                ? row
-                : { ...row, checkpoints: { ...row.checkpoints, [key]: encoded } },
-            )
-            return yield* saved()!
-          }),
+          checkpoint(
+            key,
+            Effect.gen(function* () {
+              yield* checkLease
+              const decode = Schema.decodeUnknownEffect(schema)
+              if (Object.hasOwn(current.checkpoints, key))
+                return yield* decode(current.checkpoints[key])
+              const value = yield* effect
+              const encoded = yield* Schema.decodeUnknownEffect(Schema.Json)(
+                yield* Schema.encodeEffect(schema)(value),
+              )
+              yield* update((row) => ({
+                ...row,
+                checkpoints: { ...row.checkpoints, [key]: encoded },
+              }))
+              return yield* decode(encoded)
+            }),
+          ),
       }
 
       const attempt = Effect.gen(function* () {
         const input = yield* Schema.decodeUnknownEffect(options.input)(current.input)
+        yield* checkLease
         const next = yield* options.run(input, context)
         if (next._tag === "Continue" && !integer(next.delay, 0, 31536000))
           return yield* Effect.die(new Error("Invalid continuation delay"))
@@ -298,7 +330,12 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
                 : { ...row, status: "pending", lease: null, dueAt: time + delay },
             spent ? retainSeconds : undefined,
           )
-          yield* Effect.logError("Workflow attempt failed", exit.cause)
+          // Errors can include user inputs and private service details.
+          yield* Effect.logError("Workflow attempt failed", {
+            workflow: name,
+            attempt: current.attempts,
+            terminal: spent,
+          })
           if (spent) return done("failed")
           yield* wake(id, delay)
           return done("retry")
@@ -340,12 +377,18 @@ export function workflow<I, E = never, R = never>(options: Options<I, E, R>) {
           Effect.tapError(() => cursors.set(name, { cursor: null })),
         )
         const time = yield* now
-        for (const [, value] of result.entries) {
+        for (const [key, value] of result.entries) {
           total.scanned++
           const row = yield* Schema.decodeUnknownEffect(Row)(value).pipe(
             Effect.catch(() => Effect.succeed(null)),
           )
-          if (row === null || row.version !== version) total.invalid++
+          if (
+            row === null ||
+            row.version !== version ||
+            !matches(row, row.id) ||
+            key !== "wf:" + name + ":" + row.id
+          )
+            total.invalid++
           else if (isDue(row, time)) {
             if (yield* wake(row.id)) total.enqueued++
             else total.failed++

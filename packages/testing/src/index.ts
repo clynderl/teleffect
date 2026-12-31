@@ -27,14 +27,26 @@ export function sandbox(
     if (!mod) throw Error("Unknown module " + id)
     return mod
   }
-  async function load(id: string) {
+  async function evaluate(id: string) {
     const mod = get(id)
     if (mod.status === "unlinked")
       await mod.link((spec, ref) =>
         get(spec.startsWith(".") ? posix.join(posix.dirname(ref.identifier), spec) : spec),
       )
     if (mod.status === "linked") await mod.evaluate({ timeout: 2000 })
+    if (mod.status === "errored") throw mod.error
     return mod.namespace as Record<string, unknown>
+  }
+  // Two entrypoints can import the same chunk before its first link finishes.
+  // Serialize graph initialization only. Handlers themselves can run concurrently.
+  let ready = Promise.resolve()
+  function load(id: string) {
+    const initialized = ready.then(() => evaluate(id))
+    ready = initialized.then(
+      () => {},
+      () => {},
+    )
+    return initialized
   }
   return {
     load,

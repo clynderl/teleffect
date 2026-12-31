@@ -1,5 +1,5 @@
 node_modules/
-dist/
+dist
 .teleffect/
 .tgcloud/
 .env*
@@ -7,3 +7,10 @@ dist/
 *.log
 *.pem
 *.key
+.nuxt/
+.output/
+.data/
+.cache/
+*.tgz
+test-results/
+playwright-report/
