@@ -1,0 +1,10 @@
+{
+  "schedules": {
+    "daily-check": {
+      "task": "health",
+      "cron": "0 6 * * *",
+      "input": { "version": 1 },
+      "enabled": false
+    }
+  }
+}

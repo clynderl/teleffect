@@ -1,0 +1,22 @@
+{
+  "name": "@teleffect/compiler",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "acorn": "^8.16.0",
+    "acorn-walk": "^8.3.4",
+    "eslint-scope": "^9.0.0",
+    "@types/eslint-scope": "^8.4.0",
+    "cron-parser": "^5.5.0"
+  }
+}

@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - examples/*
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - effect@4.2.3

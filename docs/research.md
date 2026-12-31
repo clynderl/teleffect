@@ -1,0 +1,9 @@
+# Compatibility notes
+
+On 2026-12-31 the supplied research workspace was installed separately with npm ci and run with npm run reproduce using Node 26.15.1. Registry versions matched the handoff for Effect 4.2.3, esbuild 0.28.2, @tgcloud/cli 0.3.0, @grammyjs/tgcloud 0.4.0 and TypeScript 7.1.2. The official [SDK reference](https://core.telegram.org/bots/serverless/) and public [capabilities](https://cloud.telegram.org/capabilities) informed the adapters and handler allowlist.
+
+The three bundled probes are now [assertion tests](../tests/compat.test.mjs). Sixteen supported paths passed, including concurrency, scopes, queue, stream, logging and immediate retries. Invalid schema and rejected promise produced the intended failures. Positive sleep, timeout and spaced retry lacked setTimeout. Signal-aware tryPromise and FetchHttpClient lacked AbortController. The original minified core was 96.8 KiB. The grammY fixture emitted five modules, ran a mocked message, rejected a malformed chat ID and skipped the task. Custom splitting emitted all three entry types and a shared chunk. These differently configured builds are not a benchmark.
+
+The VM tests supply ECMAScript globals, console, crypto and text codecs. Node vm is for trusted fixtures only. Static checks inspect project sources and the emitted import graph. Dependencies may contain host probes, fallback branches or indirect calls that only fail at runtime. Avoid timers, signals, detached fibers, dynamic import and Node or browser globals. SDK calls use zero-argument promise callbacks. Interrupting a fiber cannot cancel already started host work.
+
+Initial isolated tgcloud run checks returned the expected health answer (42, 18 ms) and profile (synthetic id 17, 19 ms). Local-schema dry run proposed creating counters. No migration, deployment, message or enqueue was performed. Timings are single observations. Resource ceilings, real Mini App authentication, delivery and scheduling remain unmeasured.
