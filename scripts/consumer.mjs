@@ -88,6 +88,13 @@ try {
   )
   run(process.execPath, "--experimental-vm-modules", join(dir, "verify.mjs"))
   const meta = JSON.parse(await readFile(join(dir, "node_modules/teleffect/package.json"), "utf8"))
+  assert.equal(meta.license, "MIT")
+  assert.equal(
+    await readFile(join(dir, "node_modules/teleffect/LICENSE"), "utf8"),
+    await readFile("LICENSE", "utf8"),
+  )
+  assert.equal(meta.version, version)
+  assert.equal(meta.name, "teleffect")
   for (const [id, entry] of Object.entries(meta.exports)) {
     if (
       typeof entry !== "string" &&

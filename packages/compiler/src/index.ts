@@ -154,7 +154,8 @@ export async function compile(directory: string) {
     }
     for (const f of result.outputFiles!) {
       const name = path.relative(path.join(root, "tgcloud"), f.path).split(path.sep).join("/")
-      sources[name] = f.text
+      // esbuild removes empty exports. Telegram rejects zero-byte modules (MODULE_CODE_REQUIRED).
+      sources[name] = f.text.trim() ? f.text : "export {};\n"
     }
   }
   const effects = new Set<string>()

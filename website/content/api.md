@@ -1,6 +1,6 @@
 # API reference
 
-Import only the modules needed by each execution environment. The local archive contains JavaScript and TypeScript declarations.
+Import only the modules needed by each execution environment. The npm package contains JavaScript and TypeScript declarations.
 
 ## Server
 

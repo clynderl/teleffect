@@ -4,9 +4,19 @@ Build TypeScript bots, Mini App endpoints and background tasks with Effect 4 on 
 
 [Documentation](https://clynderl.github.io/teleffect/docs/) · [Installation](https://clynderl.github.io/teleffect/docs/installation/) · [Interactive examples](https://clynderl.github.io/teleffect/examples/) · [API reference](https://clynderl.github.io/teleffect/docs/api/)
 
-## Install from source
+## Install
 
-Use Node.js 24.12+ and pnpm 12.29.0. The workspace builds one versioned ESM package with a CLI and TypeScript declarations. This version is distributed as source. No npm account or Telegram credential is needed for local development.
+Use Node.js 24.12+ and an ESM project. The [npm package](https://www.npmjs.com/package/teleffect) includes the runtime, CLI and TypeScript declarations.
+
+```sh
+npm install teleffect@0.1.0 effect@4.2.3
+```
+
+With pnpm 12 use `pnpm add --allow-build=esbuild teleffect@0.1.0 effect@4.2.3`. Follow the [installation guide](https://clynderl.github.io/teleffect/docs/installation/) for TypeScript configuration. Local development requires no Telegram credentials.
+
+## Build from source
+
+Use pnpm 12.29.0 in the repository.
 
 ```sh
 git clone https://github.com/clynderl/teleffect.git
@@ -16,7 +26,7 @@ pnpm verify
 pnpm test:package
 ```
 
-Copy `dist/teleffect-0.1.0.tgz` to your project. Verify its SHA-256 against the adjacent checksum file from the build. Install with `pnpm add ./teleffect-0.1.0.tgz effect@4.2.3`. Set the server project's TypeScript types to `["teleffect/sdk-types"]` and use NodeNext modules, ES2025 and strict type checking. Vue and Alchemy are optional peers.
+Copy `dist/teleffect-0.1.0.tgz` to your project. Verify its SHA-256 against the adjacent checksum file from the build. Install with `pnpm add --allow-build=esbuild ./teleffect-0.1.0.tgz effect@4.2.3`. Set the server project's TypeScript types to `["teleffect/sdk-types"]` and use NodeNext modules, ES2025 and strict type checking. Vue and Alchemy are optional peers.
 
 ## First handler
 
@@ -63,3 +73,7 @@ Review [deployment and recovery](docs/deployment.md), [runtime limits](docs/rese
 ## Contributing
 
 Read [AGENTS.md](AGENTS.md). Use `pnpm format` for Oxfmt, `pnpm lint` for Oxlint and `pnpm typecheck` for package declarations. `pnpm verify` runs formatting checks, lint, strict builds and the offline tests. The frozen research fixtures are excluded from formatting and lint. `pnpm verify:release` also tests the installed archive, Nuxt type checking, static generation and browser scenarios. Install Playwright Chromium first or set CHROMIUM_PATH to a local executable.
+
+## License
+
+[MIT](https://github.com/clynderl/teleffect/blob/main/LICENSE) © Teleffect contributors.

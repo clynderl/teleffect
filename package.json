@@ -2,6 +2,7 @@
   "name": "teleffect-workspace",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "pnpm -r --filter '!@teleffect/website' run build",
@@ -19,7 +20,7 @@
     "site:check": "pnpm --filter @teleffect/runtime... run build && pnpm --filter @teleffect/website typecheck",
     "site:test": "pnpm --filter @teleffect/website test:e2e",
     "pack:release": "pnpm build && node scripts/package.mjs",
-    "test:package": "pnpm pack:release && node scripts/consumer.mjs",
+    "test:package": "pnpm pack:release && node scripts/consumer.mjs && node scripts/quickstart.mjs",
     "verify:release": "pnpm verify && pnpm typecheck && pnpm test:package && pnpm site:check && pnpm site:build && pnpm site:test"
   },
   "devDependencies": {

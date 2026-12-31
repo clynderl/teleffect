@@ -5,7 +5,8 @@
 - [x] M2. Add typed SDK access, storage fixtures, RPC contracts and routing.
 - [x] M3. Add a [reviewed deployment path](deployment.md), stage checks, static files, migration preview and an experimental Alchemy provider.
 - [x] M4 prototype. Add [Vue hooks](vue.md), spans, opt-in measurements and [recoverable background work](workflow.md).
-- [ ] Verify live deployment, real Mini App authentication, scheduled delivery, database mutations, storage contention, platform limits and the full Alchemy and Nuxt integrations.
+- [x] Verify deployment on an empty bot, delayed queue delivery, a KV compare-and-swap, key deletion and removal of temporary modules.
+- [ ] Verify real Mini App authentication, recurring schedules, database mutations, storage contention, platform limits and the full Alchemy and Nuxt integrations.
 
 ## Runtime boundaries
 

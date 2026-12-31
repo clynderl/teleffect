@@ -7,11 +7,11 @@ useSeoMeta({ title: "Changelog", description: "Changes to the Teleffect framewor
     <h1>Changelog</h1>
     <div class="prose">
       <h2>v0.1.0</h2>
-      <p>Source preview · December 31, 2026</p>
+      <p>npm release · December 31, 2026</p>
       <p>
-        The first installable build brings the runtime, compiler and CLI into one local package. The
-        <NuxtLink to="/docs/installation">installation guide</NuxtLink> walks through creating the
-        archive from the repository.
+        The first installable build brings the runtime, compiler and CLI into one
+        <a href="https://www.npmjs.com/package/teleffect/v/0.1.0">npm package</a>. Follow the
+        <NuxtLink to="/docs/installation">installation guide</NuxtLink> to start a project.
       </p>
       <h3>Application development</h3>
       <ul>
@@ -30,7 +30,9 @@ useSeoMeta({ title: "Changelog", description: "Changes to the Teleffect framewor
       <p>
         Local tests exercise the compiler, mock runtime, deployment manager and integrations.
         Read-only checks on Telegram cover the SDK, a health task and a synthetic profile request.
-        Live writes and delivery still need staging verification.
+        On an isolated bot, a deployed worker received a delayed task and updated a KV record
+        atomically. The test removed the record and restored the empty module set. Verify real Mini
+        App authentication, migrations and recurring schedules on your own staging bot.
       </p>
       <NuxtLink to="/docs/testing">Read the testing guide →</NuxtLink>
     </div>

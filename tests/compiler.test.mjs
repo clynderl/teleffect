@@ -144,3 +144,13 @@ test("static snapshots guard against mutation during emit and reject reserved fi
   await put("dist/api/private", "x")
   await assert.rejects(compile(root), /Unsafe static file/)
 })
+
+test("a schema without tables still emits a deployable nonempty ES module", async (t) => {
+  const { root, put } = await project(t)
+  await put("src/schema.ts", "export {}")
+  const artifact = await compile(root)
+  assert.ok(artifact.sources["schema.js"].trim())
+  const vm = sandbox(artifact.sources)
+  assert.deepEqual(Object.keys(await vm.load("schema.js")), [])
+  await emit(root, artifact)
+})

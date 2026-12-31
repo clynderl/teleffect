@@ -65,8 +65,12 @@ try {
     '/// <reference types="@grammyjs/tgcloud/sdk" />\nexport {}\n',
   )
   await copyFile("README.md", join(stage, "README.md"))
+  await copyFile("LICENSE", join(stage, "LICENSE"))
   const pkg = {
     name: "teleffect",
+    license: root.license,
+    keywords: ["telegram", "serverless", "effect", "typescript", "bot", "mini-app"],
+    bugs: { url: "https://github.com/clynderl/teleffect/issues" },
     version: root.version,
     type: "module",
     description: "Effect-first TypeScript framework for Telegram Serverless",
